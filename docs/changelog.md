@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-01
 
+- Keep an ACK clone with a worktree per branch, and index which commits are backports of
+  which; frozen branches take fixes as cherry-picks under their own hashes.
 - Load CVE announcements from a mirror of the lore archive; only new commits are read.
 - Store CVE records, verdicts, and LPE assessments in one SQLite database.
 - The Claude backend's sandbox check no longer waits for the caller's stdin.

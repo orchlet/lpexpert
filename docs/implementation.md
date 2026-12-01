@@ -2,6 +2,36 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Kernel trees
+
+`lpexpert.kernel` keeps the ACK clone and tells what each branch's history holds.
+
+- **Clone.** An empty bare repository at `<data_dir>/ack/common.git` is created and fetched
+  with explicit refspecs: the configured branches and their tags. `git clone` would first
+  fetch every branch of ACK. Each worktree sits next to it, named after its branch, and an
+  update resets it to the tip and removes everything that is not tracked.
+- **Commit-graph.** Every update writes one. Without it, walking the history takes about
+  25 seconds and 1.2 GB; with it, 8 seconds. The agents' `git log` and `git blame` gain from
+  it too. Writing is incremental, and takes under a second when nothing changed.
+- **Backport index.** `git log --grep=[0-9a-f]{11,40}` reads only the commits whose message
+  names a commit, and each hash of 11 or more digits that is not a plain number is stored
+  as written, with the commit that names it. A name is a backport when it has the form
+  `(cherry picked from commit X)`, `commit X upstream.`, or `[ Upstream commit X ]`; anything
+  else, such as a `Fixes:` tag, only cites the commit. The difference matters: a backport of
+  a fix is the fix, a `Fixes:` tag that names it is not. A first index of a branch reads
+  about 400,000 commits and takes 45 seconds; later updates read only the new commits, and
+  a branch whose tip no longer descends from the indexed one is read whole again.
+- **Rows are shared.** The `backport` table has no branch column. Whether a row belongs to
+  a branch is decided when it is used, by the set of the branch's commits, so a commit shared
+  by branches is stored once and rows of vanished commits do no harm.
+- **`Branch`.** Building one costs about 6 seconds: the set of commits (`git rev-list`), the
+  files (`git ls-tree`), and the rows whose commit is in that set, bucketed by the first 11
+  digits of the named hash. Announcements from 2024 abbreviate hashes, so a lookup first
+  expands abbreviations with one `git cat-file --batch-check`, then matches a name by prefix.
+
+`lpexpert.toml` names the branches under `[kernel]`. The first clone of the four branches is
+4.6 GB, and each worktree adds 1.7 GB.
+
 ## CVE source
 
 `lpexpert.lore` mirrors the list and turns its messages into CVE records.

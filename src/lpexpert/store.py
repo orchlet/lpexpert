@@ -1,8 +1,8 @@
-"""The SQLite database: CVE records, verdicts, LPE assessments, and sync state."""
+"""The SQLite database: CVE records, verdicts, LPE assessments, and what the ACK history holds."""
 
 import json
 import sqlite3
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Iterable, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from os import PathLike
@@ -138,6 +138,12 @@ CREATE TABLE IF NOT EXISTS lpe (
     created_at TEXT NOT NULL,
     PRIMARY KEY (cve_id, branch)
 );
+CREATE TABLE IF NOT EXISTS backport (
+    upstream TEXT NOT NULL,
+    carrier TEXT NOT NULL,
+    backport INTEGER NOT NULL,
+    PRIMARY KEY (upstream, carrier)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sync (
     name TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -306,6 +312,26 @@ class Store:
                     record.created_at,
                 ),
             )
+
+    def save_backports(self, rows: Iterable[tuple[str, str, bool]]) -> None:
+        """Remember the upstream commits that commits of the ACK clone name."""
+        with self._connect() as db:
+            db.executemany(
+                "INSERT INTO backport (upstream, carrier, backport) VALUES (?, ?, ?) "
+                "ON CONFLICT(upstream, carrier) DO UPDATE SET "
+                "backport = MAX(backport, excluded.backport)",
+                tuple((upstream, carrier, int(backport)) for upstream, carrier, backport in rows),
+            )
+
+    def backports(self) -> list[tuple[str, str, bool]]:
+        """Each upstream commit with a commit of the clone that names it, and whether that
+        commit is a backport of it."""
+        with self._connect() as db:
+            rows = db.execute("SELECT upstream, carrier, backport FROM backport").fetchall()
+        return [
+            (cast(str, upstream), cast(str, carrier), bool(backport))
+            for upstream, carrier, backport in rows
+        ]
 
     def affected(self, branches: Sequence[str]) -> list[ReportRow]:
         """Affected CVEs on ``branches`` that are still valid CVEs, newest first."""

@@ -7,6 +7,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from .claude import ClaudeSettings
+from .kernel import KernelSettings
 from .lore import LoreSettings
 
 
@@ -15,6 +16,7 @@ class Config(BaseModel):
 
     data_dir: Path = Path("data")
     claude: ClaudeSettings = ClaudeSettings()
+    kernel: KernelSettings = KernelSettings()
     lore: LoreSettings = LoreSettings()
 
 

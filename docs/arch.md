@@ -83,19 +83,27 @@ One bare clone of ACK holds only the configured branches and their release tags
 (`<branch>_rN`). Each branch is checked out into its own worktree, which is reset to the
 branch tip on every update. An agent works inside exactly one worktree.
 
+Frozen ACK branches take fixes as single `UPSTREAM:` and `BACKPORT:` cherry-picks instead of
+stable merges, so the upstream commit itself is rarely in the branch. Every ACK backport
+names the commit it backports, so lpexpert keeps an index of that: for each commit of the
+clone, the commits its message names.
+
 ### Triage
 
-The upstream fix commit is the first thing to check. When it is an ancestor of the branch,
-the branch is not affected and no agent is needed. Everything else goes to an agent: the
-fix may be missing because the branch has not merged that stable release, it may be present
-as an Android backport with another hash, the code may never have been in this branch, or
-the GKI configuration may not build it.
+The history settles a triage without an agent in two cases.
 
-Frozen ACK branches take security fixes as single `UPSTREAM:` cherry-picks instead of
-stable merges, so an absent upstream commit says nothing on its own.
+- The branch carries a complete fix: every commit of at least one series that fixed the bug
+  is in the branch, as itself or as a backport, and no other series' fix is only half here.
+- The bug was introduced in a series later than the branch's, none of the affected files is
+  in the branch, and no commit of the branch carries or cites a commit that introduced the
+  bug. The last two conditions matter because ACK backports features from later series.
 
-The agent gets the CVE record and what git already knows about the listed commits in the
-branch, and answers with a status, a reason, a confidence, a summary, and evidence.
+Everything else goes to an agent: the code may never have been in this branch, it may be
+here only through a backport, the fix may be incomplete, or the GKI configuration may not
+build it.
+
+The agent gets the CVE record and what the history already knows about the listed commits in
+the branch, and answers with a status, a reason, a confidence, a summary, and evidence.
 
 ### LPE assessment
 
@@ -108,5 +116,6 @@ way. The result is a potential rating with preconditions, mitigations, and evide
 
 One SQLite file in the data directory. A verdict belongs to the CVE record it was made
 from and to the branch, and is redone when the record changes. Affected and uncertain
-verdicts stay open, because new commits in the branch can settle them. Writing a verdict
+verdicts stay open, because new commits in the branch can settle them; the history re-checks
+them on every start, and nothing else re-opens a verdict an agent made. Writing a verdict
 drops the LPE assessment of the one it replaces.

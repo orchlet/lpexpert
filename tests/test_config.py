@@ -55,7 +55,7 @@ class LoadConfigTests(unittest.TestCase):
             '[claude]\nmodle = "opus"\n',
             '[claude]\npermission_mode = "yolo"\n',
             '[claude]\nsandbox = "yes"\n',
-            "[kernel]\nbranches = []\n",
+            '[kernel]\nbranchs = ["android16-6.12-2025-09"]\n',
         ):
             with self.subTest(text=text), self.assertRaises(ValidationError):
                 self.load(text)

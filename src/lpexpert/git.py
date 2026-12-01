@@ -23,14 +23,14 @@ def run_git(*args: str, repo: Repository = None) -> subprocess.CompletedProcess[
     )
 
 
-def git(*args: str, repo: Repository = None) -> str:
-    """Run git and return its stdout, raising when it fails."""
+def git(*args: str, repo: Repository = None, errors: str = "strict") -> str:
+    """Run git and return its stdout as text, raising when it fails."""
     result = run_git(*args, repo=repo)
     if result.returncode != 0:
         where = Path(repo).name if repo is not None else "the working directory"
         detail = result.stderr.decode(errors="replace").strip()
         raise GitError(f"git {args[0]} in {where} failed: {detail}")
-    return result.stdout.decode()
+    return result.stdout.decode(errors=errors)
 
 
 def git_bytes(

@@ -16,3 +16,12 @@
 - `Import "orchlet" could not be resolved` from the Pyright CLI although `.venv` is
   correct: the CLI resolves imports through `python3` on `PATH`, not through the
   interpreter that launched it. Activate the venv first, or pass `--pythonpath`.
+- A git command without a repository runs in whatever directory the process has, which for
+  lpexpert is its own checkout: `git remote add origin <url>` meant for a fresh clone went
+  to the project's repository and failed only because that one already had an `origin`. A
+  test that starts from nothing caught it. Give every git call its repository, through
+  `lpexpert.git`.
+- A rule that sounds right can be too loose on real data: "a commit of the branch names X,
+  so the branch carries X" made a `Fixes:` tag count as a fix, and would have re-run the
+  agent for every affected CVE at each start. State a rule by what it must guarantee, then
+  write the test for the case where the loose reading breaks that.

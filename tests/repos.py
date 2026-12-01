@@ -37,3 +37,32 @@ def posts(repo: Path, messages: Sequence[str], name: str = "m") -> list[str]:
         (repo / name).write_text(message)
         commits.append(commit(repo, message))
     return commits
+
+
+MAKEFILE = "VERSION = {major}\nPATCHLEVEL = {minor}\nSUBLEVEL = {level}\nEXTRAVERSION =\n"
+ELSEWHERE = "a" * 40
+
+
+def ack_like(path: Path, branch: str = "b1") -> dict[str, str]:
+    """A remote in the shape of ACK: a shared history, a branch that fixed a bug, and one
+    that backported the fix under its own hash."""
+    source = repository(path, branch)
+    (source / ".gitignore").write_text("*.o\n")
+    (source / "Makefile").write_text(MAKEFILE.format(major=6, minor=1, level=5))
+    (source / "a.c").write_text("int broken(void) { return 1; }\n")
+    root = commit(source, f"Import the driver\n\nBug: 123456789012345\nReferences: {ELSEWHERE}\n")
+    run(source, "tag", "b1_r1")
+    (source / "a.c").write_text("int fixed(void) { return 0; }\n")
+    fix = commit(source, "net: fix the bug\n\nCloses: https://example.invalid/1\n")
+    followup = commit(source, "net: fix the bug for real\n")
+    run(source, "branch", "b2", "b1_r1")
+    run(source, "checkout", "-q", "b2")
+    (source / "Makefile").write_text(MAKEFILE.format(major=6, minor=2, level=""))
+    (source / "b2-only.c").write_text("int more(void) { return 2; }\n")
+    commit(source, f'BACKPORT: net: prepare the fix\n\nFixes: {followup[:12]} ("net: fix")\n')
+    run(source, "cherry-pick", "-x", fix)
+    backport = run(source, "rev-parse", "HEAD").strip()
+    run(source, "checkout", "-q", branch)
+    run(source, "branch", "elsewhere", "b1_r1")
+    run(source, "tag", "elsewhere_r1")
+    return {"root": root, "fix": fix, "followup": followup, "backport": backport}
