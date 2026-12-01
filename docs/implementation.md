@@ -285,7 +285,12 @@ the same template.
 | `permission_mode` | `dontAsk` | Claude Code permission mode |
 | `allowed_tools` | read-only git commands | Claude Code allow rules |
 | `sandbox` | `true` | Confinement above, including the startup check |
+| `transcripts` | `false` | Keep each agent session under `~/.claude/projects`, about 0.5 MB, for `claude --resume <id>` |
 | `extra_args` | empty | Verbatim CLI arguments, for instance `--effort medium` or `--bare` |
+
+`--bare` leaves out hooks, plugins, auto-memory, and `CLAUDE.md` discovery, and reads
+neither OAuth nor the keychain: it needs `ANTHROPIC_API_KEY` or an `apiKeyHelper`, which
+`ANTHROPIC_AUTH_TOKEN` in the user's settings also satisfies.
 
 Settings are pydantic models with unknown keys forbidden, so a misspelled key fails where
 the settings are built rather than being ignored.

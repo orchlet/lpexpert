@@ -37,6 +37,8 @@ allowed_tools = [
     "Bash(git tag --contains:*)",
 ]
 sandbox = true
+# Keep every agent session, about half a megabyte each, so `claude --resume <id>` can show it.
+transcripts = false
 extra_args = []
 
 [analysis]

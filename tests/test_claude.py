@@ -79,6 +79,7 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(option(argv, "--permission-mode"), "dontAsk")
         self.assertEqual(option(argv, "--tools"), "Read,Grep,Glob,Bash")
         self.assertIn("Bash(git log:*)", argv)
+        self.assertIn("--no-session-persistence", argv)
         assert reply.session_id is not None
         self.assertEqual(option(argv, "--session-id"), reply.session_id)
         self.assertEqual(uuid.UUID(reply.session_id).version, 4)
@@ -102,11 +103,13 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
             tools=("Read",),
             permission_mode="plan",
             allowed_tools=("Bash(git log:*)", "WebFetch(domain:lore.kernel.org)"),
+            transcripts=True,
             extra_args=("--bare", "--add-dir", "/data"),
         )
         command = ClaudeBackend(settings, executable=self.executable).command(
             "session", resume=False
         )
+        self.assertNotIn("--no-session-persistence", command)
         self.assertEqual(command[2:6], ["--bare", "--add-dir", "/data", "--output-format"])
         self.assertEqual(option(command, "--permission-mode"), "plan")
         self.assertEqual(option(command, "--tools"), "Read")

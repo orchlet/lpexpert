@@ -57,6 +57,7 @@ class ClaudeSettings(BaseModel):
     permission_mode: PermissionMode = "dontAsk"
     allowed_tools: tuple[str, ...] = tuple(f"Bash({git}:*)" for git in _GIT)
     sandbox: StrictBool = True
+    transcripts: StrictBool = False
     extra_args: tuple[str, ...] = ()
 
 
@@ -141,6 +142,9 @@ class ClaudeBackend(AgentBackend):
             command += ["--allowedTools", *settings.allowed_tools]
         if settings.sandbox:
             command += ["--settings", SANDBOX]
+        if not settings.transcripts:
+            # Each session's transcript is about half a megabyte; keep them only on request.
+            command.append("--no-session-persistence")
         return [*command, *session]
 
     async def run_turn(

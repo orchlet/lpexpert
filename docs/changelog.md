@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-01
 
+- Keep an agent session on disk only on request: each is about half a megabyte.
 - Add the command line: `update`, `analyze`, `report`, and `show`, with rich logging and a
   usage tally per branch.
 - Triage with the history first and with agents for the rest; assess LPE on affected
