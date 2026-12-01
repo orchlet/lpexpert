@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-01
 
+- Take up an affected verdict that lost its LPE assessment on the next run, before new work.
 - Keep an agent session on disk only on request: each is about half a megabyte.
 - Add the command line: `update`, `analyze`, `report`, and `show`, with rich logging and a
   usage tally per branch.

@@ -306,7 +306,7 @@ class RunTests(HistoryCase):
         super().setUp()
         self.store.save_announcements([cve(number, (LATER,), ("a.c",)) for number in "5678"])
 
-    def job(self, backend: AgentBackend) -> Job:
+    def job(self, backend: AgentBackend, limit: int | None = None) -> Job:
         settings = AnalysisSettings(concurrency=2, attempts=1, timeout=30)
         return Job(
             analysis=settings,
@@ -314,7 +314,36 @@ class RunTests(HistoryCase):
             runs=self.root / "runs",
             store=self.store,
             trees=self.trees,
+            limit=limit,
         )
+
+    def test_an_affected_verdict_without_an_assessment_gets_one_on_the_next_run(self):
+        for number in ("5", "6"):
+            record = self.store.announcement(f"CVE-2026-{number}")
+            assert record is not None
+            self.store.save_verdict(
+                VerdictRecord(
+                    record.id,
+                    "b1",
+                    Triage(AFFECTED, None, "high", "Here.", EVIDENCE + BUILT),
+                    "agent",
+                    record.digest,
+                    "triage-session",
+                    "t",
+                )
+            )
+        agent = Scripted({f"CVE-2026-{number}": answer("uncertain") for number in "5678"})
+        self.assertEqual(run(self.job(agent, limit=1)), 0)
+        self.assertEqual(sorted(agent.calls), [("lpe", "CVE-2026-5"), ("triage", "CVE-2026-7")])
+        for branch in ("b1", "b2"):
+            lpe = self.store.lpe("CVE-2026-5", branch)
+            assert lpe is not None
+            self.assertEqual(lpe.session_id, "lpe-CVE-2026-5")
+            self.assertIsNone(self.store.lpe("CVE-2026-6", branch))
+
+        agent.calls.clear()
+        self.assertEqual(run(self.job(agent, limit=1)), 0)
+        self.assertEqual(sorted(agent.calls), [("lpe", "CVE-2026-6"), ("triage", "CVE-2026-8")])
 
     def decided(self, number: str, branch: str) -> tuple[Status, str, str | None]:
         verdict = self.store.verdict(f"CVE-2026-{number}", branch)

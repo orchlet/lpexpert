@@ -128,4 +128,6 @@ verdicts stay open, because new commits in the branch can settle them; the histo
 them on every start, and nothing else re-opens a verdict an agent made. Writing a verdict
 drops the LPE assessment of the one it replaces.
 
-A verdict records who made it: the history, an agent, or an agent on another branch.
+A verdict records who made it: the history, an agent, or an agent on another branch. An
+affected verdict whose LPE assessment is missing, because its run stopped or the assessment
+failed, is the first thing the next run takes up.

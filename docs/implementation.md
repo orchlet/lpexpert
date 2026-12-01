@@ -108,6 +108,10 @@ orchlet runs one flow per invocation. It walks the configured branches in order,
 written, then for an affected verdict the LPE agent and its assessment. Members settle
 independently; a failed one is logged with its CVE and counted, and the command exits with 1.
 
+A run that stops after the verdict and before the assessment, or an assessment that fails,
+leaves an affected verdict without one. The next run takes these first, before any CVE
+without a verdict, and runs only the assessment for them.
+
 orchlet fingerprints what a flow or task receives, so a flow gets data only: `Plan` carries
 the backend and the settings, and `assess` builds the agent definitions from them.
 

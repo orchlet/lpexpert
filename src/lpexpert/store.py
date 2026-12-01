@@ -339,6 +339,19 @@ class Store:
             ).fetchall()
         return [_announcement(tuple(row)) for row in rows]
 
+    def unassessed(self, branch: str) -> list[Announcement]:
+        """Announcements whose current verdict for ``branch`` is affected and has no LPE
+        assessment, because the run that made the verdict stopped or the assessment failed."""
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT {_CVE_COLUMNS} FROM cve c JOIN verdict v ON v.cve_id = c.id "
+                "WHERE v.branch = ? AND v.cve_digest = c.digest AND v.status = 'affected' "
+                "AND NOT EXISTS (SELECT 1 FROM lpe l WHERE l.cve_id = c.id AND l.branch = ?) "
+                "ORDER BY date DESC, id",
+                (branch, branch),
+            ).fetchall()
+        return [_announcement(tuple(row)) for row in rows]
+
     def save_verdict(self, record: VerdictRecord) -> None:
         """Store a verdict; writing one drops the LPE assessment of the verdict it replaces."""
         triage = record.triage

@@ -103,6 +103,20 @@ class StoreTests(unittest.TestCase):
         self.store.save_verdict(verdict(cve.id, "branch-a", AFFECTED))
         self.assertEqual([row.potential for row in self.store.affected(["branch-a"])], [None])
 
+    def test_an_affected_verdict_stays_open_until_it_has_an_assessment(self):
+        first, second = announcement("CVE-2026-0001"), announcement("CVE-2026-0002", "digest-2")
+        self.store.save_announcements([first, second])
+        self.store.save_verdict(verdict(first.id, "branch-a", AFFECTED))
+        self.store.save_verdict(verdict(second.id, "branch-a", UNCERTAIN))
+        self.store.save_verdict(verdict(first.id, "branch-b", NOT_AFFECTED))
+        self.assertEqual([cve.id for cve in self.store.unassessed("branch-a")], ["CVE-2026-0001"])
+        self.store.save_lpe(
+            LpeRecord(
+                first.id, "branch-a", LpeFindings("low", "hard to reach", "none", [], []), None, "t"
+            )
+        )
+        self.assertEqual(self.store.unassessed("branch-a"), [])
+
     def test_the_report_lists_affected_cves_with_their_lpe_result(self):
         first, second, third = (announcement(f"CVE-2026-{number:04d}") for number in (1, 2, 3))
         self.store.save_announcements([first, second, third])

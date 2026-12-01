@@ -67,6 +67,7 @@ class Work:
     carriers: Mapping[str, str]
     cited: Mapping[str, str]
     absent: tuple[str, ...]
+    verdict: Triage | None = None
 
 
 @dataclass
@@ -231,9 +232,9 @@ def prepare(
     branch stays: only new commits in the branch can overturn it, through the history.
 
     With ``cves`` named, only they are analyzed and each goes to the agent whatever verdict it
-    has. Otherwise the branch's CVEs without a verdict are analyzed, at most ``limit`` of
-    them, along with those whose verdict is affected or uncertain, which the history checks
-    again but the agent leaves alone.
+    has. Otherwise the history checks every verdict that is affected or uncertain, and the
+    agents get the CVEs without a verdict and those with an affected verdict that has no LPE
+    assessment yet, at most ``limit`` of them.
     """
     branch = trees.branch(name)
     others = [other for other in trees.settings.branches if other != name]
@@ -243,14 +244,24 @@ def prepare(
         assert record is not None, f"{cve} is not in the database"
         if not record.rejected:
             named[cve] = record
+    # An affected verdict that lacks its assessment comes first: it is the result closest to done.
+    lacking = {cve.id: cve for cve in ([] if named else store.unassessed(name))}
+    made: dict[str, Triage] = {}
+    for cve_id in lacking:
+        record = store.verdict(cve_id, name)
+        assert record is not None
+        made[cve_id] = record.triage
     fresh = [] if named else store.pending(name)
-    todo = {cve.id: cve for cve in (*fresh, *([] if named else store.unsettled(name)))}
+    todo = {
+        cve.id: cve
+        for cve in (*lacking.values(), *fresh, *([] if named else store.unsettled(name)))
+    }
     todo.update(named)
     listed = [commit for cve in todo.values() for commit in commits(cve)]
     carried = branch.carriers(listed)
     cited = {commit: by for commit, by in branch.citations(listed).items() if commit not in carried}
     own = series(branch.version)
-    without_verdict = {cve.id for cve in fresh}
+    open_ = {cve.id for cve in fresh} | lacking.keys()
     work: list[Work] = []
     by_git = held = counted = 0
     for cve in todo.values():
@@ -270,9 +281,9 @@ def prepare(
             held += 1
         elif cve.id in named:
             work.append(item)
-        elif cve.id in without_verdict and (limit is None or counted < limit):
+        elif cve.id in open_ and (limit is None or counted < limit):
             counted += 1
-            work.append(item)
+            work.append(replace(item, verdict=made.get(cve.id)))
     logger.info(
         "%s: git settled %d CVEs, %d hold from another branch, %d go to the agent",
         name,
@@ -510,22 +521,33 @@ lpe = agent(
 
 @flow
 async def assess(ctx: FlowContext, pair: tuple[Work, Plan]) -> Triage:
-    """Triage one CVE on one branch; assess LPE when the branch turns out affected."""
+    """Triage one CVE on one branch, then assess LPE when the branch turns out affected.
+
+    A CVE that arrives with its verdict was triaged before and only lacks the assessment.
+    """
     work, plan = pair
     retry = ExponentialRetry(max_attempts=plan.attempts)
-    handle = ctx.submit(
-        triage.options(backend=plan.backend, retry=retry, timeout=plan.timeout), work
-    )
-    verdict = await handle
-    details = handle.details
-    assert details is not None
-    plan.tally.add(details.stdout)
-    plan.store.save_verdict(
-        VerdictRecord(
-            work.cve.id, work.branch, verdict, "agent", work.cve.digest, details.session_id, _now()
+    verdict = work.verdict
+    if verdict is None:
+        handle = ctx.submit(
+            triage.options(backend=plan.backend, retry=retry, timeout=plan.timeout), work
         )
-    )
-    logger.info("%s on %s: %s. %s", work.cve.id, work.branch, verdict.status, verdict.summary)
+        verdict = await handle
+        details = handle.details
+        assert details is not None
+        plan.tally.add(details.stdout)
+        plan.store.save_verdict(
+            VerdictRecord(
+                work.cve.id,
+                work.branch,
+                verdict,
+                "agent",
+                work.cve.digest,
+                details.session_id,
+                _now(),
+            )
+        )
+        logger.info("%s on %s: %s. %s", work.cve.id, work.branch, verdict.status, verdict.summary)
     if verdict.status == AFFECTED:
         assessment = ctx.submit(
             lpe.options(backend=plan.backend, retry=retry, timeout=plan.timeout), work, verdict
