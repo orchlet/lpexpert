@@ -2,6 +2,24 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Storage
+
+`lpexpert.store` owns the SQLite file, `<data_dir>/lpexpert.db`, and the records kept in
+it. A connection is opened per call, so any thread may use the store.
+
+| Table | One row per | Notes |
+| --- | --- | --- |
+| `cve` | CVE | The latest announcement wins. `digest` is the SHA-256 of that announcement. |
+| `verdict` | CVE and branch | Current only while `cve_digest` equals the CVE's `digest`. |
+| `lpe` | affected CVE and branch | Dropped whenever its verdict is written again. |
+| `sync` | name | Bookkeeping such as the last mirror head. |
+
+- `fixes`, `files`, `evidence`, and `mitigations` are JSON columns.
+- `pending(branch)` lists CVEs without a current verdict; `unsettled(branch)` lists those
+  whose current verdict is affected or uncertain.
+- Statuses, reasons, confidences, and potentials are plain text columns. The literal types
+  at the top of `store.py` are the single list of allowed values.
+
 ## Configuration
 
 `lpexpert.toml` at the repository root records every setting with its default value, and a
