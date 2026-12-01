@@ -1,6 +1,8 @@
 import json
+import os
 import sys
 import tempfile
+import threading
 import unittest
 import uuid
 from collections.abc import Mapping
@@ -133,6 +135,26 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
                 )
             ],
         )
+
+    def test_the_sandbox_check_never_waits_for_the_callers_stdin(self):
+        # A caller may hand over an open pipe; reading it to the end would never return.
+        reader, writer = os.pipe()
+        saved = os.dup(0)
+        os.dup2(reader, 0)
+        built: list[ClaudeBackend] = []
+        thread = threading.Thread(
+            target=lambda: built.append(ClaudeBackend(executable=self.executable)),
+            daemon=True,
+        )
+        try:
+            thread.start()
+            thread.join(5)
+        finally:
+            os.dup2(saved, 0)
+            for descriptor in (saved, reader, writer):
+                os.close(descriptor)
+        self.assertFalse(thread.is_alive(), "the sandbox check is stuck on stdin")
+        self.assertEqual(len(built), 1)
 
     def test_an_ineffective_sandbox_stops_the_backend_with_the_cli_reason(self):
         status = {"enabled": False, "unavailableReason": "socat not installed"}

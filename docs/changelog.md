@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-01
 
+- The Claude backend's sandbox check no longer waits for the caller's stdin.
 - Load `lpexpert.toml` into validated settings; the shipped file records the defaults.
 - Added `ClaudeBackend`: the headless Claude Code CLI as an orchlet backend, sandboxed by
   default and checked before it is used.

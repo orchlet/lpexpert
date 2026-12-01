@@ -1,5 +1,8 @@
 # Lessons
 
+- A test run hung for minutes: the harness had handed the command an open socket as stdin,
+  and a probe that read it to the end never returned. Give every subprocess that takes no
+  input `stdin=DEVNULL`, and redirect stdin when running tests.
 - A validated-looking config loader accepted everything: `TypeAdapter(Annotated[Dataclass,
   ConfigDict(extra="forbid")])` type-checks, but pydantic 2.14 neither applies the config
   to plain dataclasses nor accepts dicts for them in strict mode. A test with a misspelled
