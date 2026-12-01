@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-01
 
+- Add the command line: `update`, `analyze`, `report`, and `show`, with rich logging and a
+  usage tally per branch.
 - Triage with the history first and with agents for the rest; assess LPE on affected
   branches; let a verdict hold for branches with the same code and cited configuration.
 - Keep an ACK clone with a worktree per branch, and index which commits are backports of

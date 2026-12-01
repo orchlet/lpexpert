@@ -2,6 +2,37 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Command line
+
+| Command | What it does |
+| --- | --- |
+| `lpexpert` | Update, then analyze. |
+| `lpexpert update` | Mirror the list, fetch the clone, reset the worktrees, index new commits. |
+| `lpexpert analyze` | Analyze what is open: on each branch the CVEs without a verdict, at most `--limit` per branch. |
+| `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
+| `lpexpert report` | The affected CVEs, most LPE potential first; `--branch`, `--potential`, `--limit`, `--json`. |
+| `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
+
+- `-c/--config` names the configuration file and `-v/--verbose` shows every agent task.
+- Verdicts, orchlet's warnings, and errors go to stderr; `report` and `show` go to stdout.
+- The exit status is 1 when an assessment failed or a source could not be updated. A failed
+  assessment leaves its CVE without a verdict, and the next run takes it again.
+- git needs the proxy on this machine: `HTTPS_PROXY=http://127.0.0.1:7890 lpexpert`.
+- Each run keeps its attempts under `<data_dir>/runs/<id>/`: the prompt, the answer, the
+  CLI's result object with its usage, and `events.jsonl`.
+
+### `[analysis]` settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `concurrency` | `4` | Agents running at once |
+| `attempts` | `3` | Tries per agent task, the first included |
+| `timeout` | `900` | Seconds per try |
+
+Each agent spends most of its time waiting on the model, so `concurrency` sets the
+throughput. A `git log` over the whole history takes 1.2 GB, which bounds how many agents
+one machine can run.
+
 ## Analysis
 
 `lpexpert.analysis` decides what each branch needs and runs the agents on it.
