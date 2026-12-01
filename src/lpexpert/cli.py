@@ -2,8 +2,9 @@
 
 import argparse
 import json
+import re
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -19,11 +20,15 @@ from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
 from .logging import configure
-from .store import Potential, ReportRow, Store
+from .store import AFFECTED, UNCERTAIN, Potential, ReportRow, Store
 
 MIRROR = "lore/linux-cve-announce.git"
 POTENTIALS: tuple[Potential, ...] = ("high", "medium", "low", "unknown", "none")
 UNASSESSED = "not assessed"
+# What the report sets in bold: a potential to act on, and the one result still missing.
+GRAVE = ("high", "medium", "unknown", UNASSESSED)
+# The end of a sentence: a full stop and a space before a capital letter.
+_SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z])")
 
 
 def positive(text: str) -> int:
@@ -39,34 +44,94 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
     trees.update()
 
 
-def affected(store: Store, branches: Sequence[str], potential: Potential | None) -> list[ReportRow]:
-    """The affected CVEs on ``branches``, those with the most LPE potential first."""
-    rows = [row for row in store.affected(branches) if potential in (None, row.potential)]
+def listed(
+    store: Store, branches: Sequence[str], potential: Potential | None
+) -> list[list[ReportRow]]:
+    """The CVEs on ``branches`` that need a look, the gravest first, each as its rows.
+
+    With ``potential`` named, only the CVEs assessed at it on one of the branches remain,
+    with every row they have on the branches.
+    """
+    by_cve: dict[str, list[ReportRow]] = defaultdict(list)
+    for row in store.attention(branches):
+        by_cve[row.cve_id].append(row)
+    if potential is not None:
+        by_cve = {
+            cve_id: rows
+            for cve_id, rows in by_cve.items()
+            if any(row.potential == potential for row in rows)
+        }
     rank = {name: n for n, name in enumerate((*POTENTIALS, None))}
-    return sorted(rows, key=lambda row: rank[row.potential])
+
+    def gravest(rows: Sequence[ReportRow]) -> int:
+        marks = (rank[row.potential] for row in rows if row.status == AFFECTED)
+        return min(marks, default=len(rank))
+
+    # sorted() is stable, so CVEs of the same rank stay newest first.
+    ordered = sorted(by_cve.items(), key=lambda item: gravest(item[1]))
+    return [rows for _, rows in ordered]
 
 
-def report(rows: Sequence[ReportRow], branches: Sequence[str], limit: int) -> None:
+def _header(name: str) -> str:
+    """A branch name in two lines, broken at its first hyphen: a column per branch has to fit."""
+    head, hyphen, rest = name.partition("-")
+    return f"{head}{hyphen}\n{rest}" if hyphen else name
+
+
+def _cell(store: Store, cve_id: str, branch: str, row: ReportRow | None) -> Text:
+    """What a branch says about a CVE: its LPE potential, or why it is not affected."""
+    if row is not None:
+        if row.status == UNCERTAIN:
+            return Text("uncertain", style="bold yellow")
+        mark = row.potential or UNASSESSED
+        return Text(mark, style="bold" if mark in GRAVE else "")
+    verdict = store.verdict(cve_id, branch)
+    if verdict is None:
+        return Text("—", style="dim")
+    assert verdict.triage.reason is not None
+    return Text(verdict.triage.reason.replace("_", " "), style="dim")
+
+
+def _gist(summary: str) -> str:
+    """The first sentence of a summary: the claim, without the evidence for it."""
+    return _SENTENCE.split(summary, maxsplit=1)[0]
+
+
+def report(
+    store: Store, groups: Sequence[Sequence[ReportRow]], branches: Sequence[str], limit: int
+) -> None:
+    """One line per CVE with what each branch says about it; ``groups`` come from listed()."""
     console = Console()
     for name in branches:
-        shares = Counter(row.potential or UNASSESSED for row in rows if row.branch == name)
+        mine = [row for group in groups for row in group if row.branch == name]
+        shares = Counter(row.potential or UNASSESSED for row in mine if row.status == AFFECTED)
+        uncertain = sum(row.status == UNCERTAIN for row in mine)
+        if not shares and not uncertain:
+            continue
+        parts: list[str] = []
         if shares:
-            listed = ", ".join(f"{n} {mark}" for mark, n in shares.items())
-            console.print(f"{name}: {sum(shares.values()):,} affected ({listed})")
+            marks = ", ".join(f"{n} {mark}" for mark, n in shares.items())
+            parts.append(f"{sum(shares.values()):,} affected ({marks})")
+        if uncertain:
+            parts.append(f"{uncertain:,} uncertain")
+        console.print(f"{name}: {', '.join(parts)}")
     table = Table(box=None, pad_edge=False, show_edge=False)
-    several = len(branches) > 1
-    if several:
-        table.add_column("Branch")
     table.add_column("CVE", no_wrap=True)
-    table.add_column("LPE", no_wrap=True)
+    for name in branches:
+        table.add_column(Text(_header(name)), justify="center", no_wrap=True)
     table.add_column("Summary")
-    for row in rows[:limit]:
+    for members in groups[:limit]:
+        mine = {row.branch: row for row in members}
         # A Text cell keeps square brackets in a summary from reading as markup.
-        cells = [row.cve_id, row.potential or "", Text(row.summary)]
-        table.add_row(*([row.branch, *cells] if several else cells))
+        lead = next((row for row in members if row.status == AFFECTED), members[0])
+        table.add_row(
+            members[0].cve_id,
+            *[_cell(store, members[0].cve_id, name, mine.get(name)) for name in branches],
+            Text(_gist(lead.summary)),
+        )
     console.print(table)
-    if len(rows) > limit:
-        console.print(f"{len(rows) - limit:,} more; raise --limit to see them")
+    if len(groups) > limit:
+        console.print(f"{len(groups) - limit:,} more; raise --limit to see them")
 
 
 def show(store: Store, cve: str, branches: Sequence[str]) -> None:
@@ -126,7 +191,9 @@ def parser() -> argparse.ArgumentParser:
         metavar="ID",
         help="analyze only this CVE, whatever verdict it has; repeat to name more",
     )
-    listing = commands.add_parser("report", help="list the affected CVEs and their LPE potential")
+    listing = commands.add_parser(
+        "report", help="list the CVEs that affect a branch, with their LPE potential"
+    )
     listing.add_argument("--branch", action="append", metavar="NAME")
     listing.add_argument("--potential", choices=POTENTIALS)
     listing.add_argument(
@@ -147,11 +214,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.command == "report":
             branches = args.branch or list(config.kernel.branches)
-            rows = affected(store, branches, args.potential)
+            groups = listed(store, branches, args.potential)
             if args.json:
-                print(json.dumps([asdict(row) for row in rows]))
+                print(json.dumps([asdict(row) for group in groups for row in group]))
             else:
-                report(rows, branches, args.limit)
+                report(store, groups, branches, args.limit)
         elif args.command == "show":
             show(store, args.cve, args.branch or list(config.kernel.branches))
         else:

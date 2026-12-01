@@ -93,9 +93,12 @@ class LpeRecord:
 
 @dataclass(frozen=True)
 class ReportRow:
+    """One CVE on one branch, as the report lists it."""
+
     cve_id: str
     title: str
     branch: str
+    status: Status
     summary: str
     potential: Potential | None
 
@@ -426,15 +429,16 @@ class Store:
             for upstream, carrier, backport in rows
         ]
 
-    def affected(self, branches: Sequence[str]) -> list[ReportRow]:
-        """Affected CVEs on ``branches`` that are still valid CVEs, newest first."""
+    def attention(self, branches: Sequence[str]) -> list[ReportRow]:
+        """The CVEs on ``branches`` that need a look, affected or uncertain, newest first."""
         marks = ", ".join("?" for _ in branches)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT v.cve_id, c.title, v.branch, v.summary, l.potential "
+                "SELECT v.cve_id, c.title, v.branch, v.status, v.summary, l.potential "
                 "FROM verdict v JOIN cve c ON c.id = v.cve_id "
                 "LEFT JOIN lpe l ON l.cve_id = v.cve_id AND l.branch = v.branch "
-                f"WHERE v.cve_digest = c.digest AND c.rejected = 0 AND v.status = 'affected' "
+                "WHERE v.cve_digest = c.digest AND c.rejected = 0 "
+                f"AND v.status IN ('affected', 'uncertain') "
                 f"AND v.branch IN ({marks}) ORDER BY c.date DESC, v.cve_id, v.branch",
                 tuple(branches),
             ).fetchall()
@@ -443,10 +447,11 @@ class Store:
                 cast(str, cve_id),
                 cast(str, title),
                 cast(str, branch),
+                cast(Status, status),
                 cast(str, summary),
                 cast(Potential | None, potential),
             )
-            for cve_id, title, branch, summary, potential in rows
+            for cve_id, title, branch, status, summary, potential in rows
         ]
 
     def counts(self, branches: Sequence[str]) -> dict[tuple[str, str], int]:

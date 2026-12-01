@@ -231,10 +231,10 @@ def prepare(
     whose affected code and cited configuration are the same. A verdict an agent made on this
     branch stays: only new commits in the branch can overturn it, through the history.
 
-    With ``cves`` named, only they are analyzed and each goes to the agent whatever verdict it
-    has. Otherwise the history checks every verdict that is affected or uncertain, and the
-    agents get the CVEs without a verdict and those with an affected verdict that has no LPE
-    assessment yet, at most ``limit`` of them.
+    With ``cves`` named, only they are looked at, and a verdict an agent made before does not
+    spare them. Otherwise the history checks every verdict that is affected or uncertain, and
+    the agents get the CVEs without a verdict and those with an affected verdict that has no
+    LPE assessment yet, at most ``limit`` of them.
     """
     branch = trees.branch(name)
     others = [other for other in trees.settings.branches if other != name]

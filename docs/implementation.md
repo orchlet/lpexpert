@@ -10,9 +10,14 @@ Implementation details that `arch.md` does not cover. Newest section first.
 | `lpexpert update` | Mirror the list, fetch the clone, reset the worktrees, index new commits. |
 | `lpexpert analyze` | Analyze what is open: on each branch the CVEs without a verdict, at most `--limit` per branch. |
 | `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
-| `lpexpert report` | The affected CVEs, most LPE potential first; `--branch`, `--potential`, `--limit`, `--json`. |
+| `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |
 | `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
 
+- `report` lists the CVEs that are affected or uncertain on the chosen branches, the ones
+  with the most LPE potential first and the uncertain ones last. A branch's column shows the
+  LPE potential, the reason the branch is not affected, or a dash when it has no verdict yet;
+  the last column is the first sentence of the verdict. `show` has the whole of it. `--json`
+  prints one object per CVE and branch.
 - `-c/--config` names the configuration file and `-v/--verbose` shows every agent task.
 - Verdicts, orchlet's warnings, and errors go to stderr; `report` and `show` go to stdout.
 - The exit status is 1 when an assessment failed or a source could not be updated. A failed

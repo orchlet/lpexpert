@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-01
 
+- Report one line per CVE with a column per branch, which shows its LPE potential or why the
+  branch is not affected; list uncertain verdicts too.
 - Take up an affected verdict that lost its LPE assessment on the next run, before new work.
 - Keep an agent session on disk only on request: each is about half a megabyte.
 - Add the command line: `update`, `analyze`, `report`, and `show`, with rich logging and a

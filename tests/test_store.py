@@ -99,9 +99,9 @@ class StoreTests(unittest.TestCase):
                 cve.id, "branch-a", LpeFindings("low", "hard to reach", "none", [], []), None, "t1"
             )
         )
-        self.assertEqual([row.potential for row in self.store.affected(["branch-a"])], ["low"])
+        self.assertEqual([row.potential for row in self.store.attention(["branch-a"])], ["low"])
         self.store.save_verdict(verdict(cve.id, "branch-a", AFFECTED))
-        self.assertEqual([row.potential for row in self.store.affected(["branch-a"])], [None])
+        self.assertEqual([row.potential for row in self.store.attention(["branch-a"])], [None])
 
     def test_an_affected_verdict_stays_open_until_it_has_an_assessment(self):
         first, second = announcement("CVE-2026-0001"), announcement("CVE-2026-0002", "digest-2")
@@ -117,13 +117,14 @@ class StoreTests(unittest.TestCase):
         )
         self.assertEqual(self.store.unassessed("branch-a"), [])
 
-    def test_the_report_lists_affected_cves_with_their_lpe_result(self):
+    def test_the_report_lists_affected_and_uncertain_cves_with_the_lpe_result(self):
         first, second, third = (announcement(f"CVE-2026-{number:04d}") for number in (1, 2, 3))
         self.store.save_announcements([first, second, third])
         self.store.save_verdict(verdict(first.id, "branch-a", AFFECTED))
         self.store.save_verdict(verdict(first.id, "branch-b", AFFECTED))
         self.store.save_verdict(verdict(second.id, "branch-a", AFFECTED))
         self.store.save_verdict(verdict(third.id, "branch-a", NOT_AFFECTED))
+        self.store.save_verdict(verdict(third.id, "branch-b", UNCERTAIN))
         self.store.save_lpe(
             LpeRecord(
                 first.id,
@@ -133,23 +134,32 @@ class StoreTests(unittest.TestCase):
                 "t",
             )
         )
+        branches = ["branch-a", "branch-b"]
+
+        def listed() -> list[tuple[str, str, Status, str | None]]:
+            return [
+                (row.cve_id, row.branch, row.status, row.potential)
+                for row in self.store.attention(branches)
+            ]
+
         self.assertEqual(
+            listed(),
             [
-                (row.cve_id, row.branch, row.potential)
-                for row in self.store.affected(["branch-a", "branch-b"])
-            ],
-            [
-                ("CVE-2026-0001", "branch-a", "low"),
-                ("CVE-2026-0001", "branch-b", None),
-                ("CVE-2026-0002", "branch-a", None),
+                ("CVE-2026-0001", "branch-a", AFFECTED, "low"),
+                ("CVE-2026-0001", "branch-b", AFFECTED, None),
+                ("CVE-2026-0002", "branch-a", AFFECTED, None),
+                ("CVE-2026-0003", "branch-b", UNCERTAIN, None),
             ],
         )
         self.assertEqual(
-            self.store.counts(["branch-a", "branch-b"]),
-            {("branch-a", AFFECTED): 2, ("branch-a", NOT_AFFECTED): 1, ("branch-b", AFFECTED): 1},
+            self.store.counts(branches),
+            {
+                ("branch-a", AFFECTED): 2,
+                ("branch-a", NOT_AFFECTED): 1,
+                ("branch-b", AFFECTED): 1,
+                ("branch-b", UNCERTAIN): 1,
+            },
         )
         self.store.save_announcements([replace(first, rejected=True, digest="digest-9")])
-        self.assertEqual(
-            [row.cve_id for row in self.store.affected(["branch-a"])], ["CVE-2026-0002"]
-        )
+        self.assertEqual([cve_id for cve_id, *_ in listed()], ["CVE-2026-0002", "CVE-2026-0003"])
         self.assertEqual(self.store.assigned(), 2)
