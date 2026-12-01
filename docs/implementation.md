@@ -8,7 +8,7 @@ Implementation details that `arch.md` does not cover. Newest section first.
 | --- | --- |
 | `lpexpert` | Update, then analyze. |
 | `lpexpert update` | Mirror the list, fetch the clone, reset the worktrees, index new commits. |
-| `lpexpert analyze` | Analyze what is open: on each branch the CVEs without a verdict, at most `--limit` per branch. |
+| `lpexpert analyze` | Analyze what is open on each branch: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
 | `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |
 | `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
@@ -79,8 +79,9 @@ the same blob on both and every configuration symbol the verdict cites has the s
 both GKI configurations. The verdict has to rest on that alone, and on commits the
 announcement lists, which the history treats alike on every branch; an agent often cites
 the absent fix commit. A verdict that reasons about any other commit is made anew. The
-same code under the same configuration is affected the same way. The verdict records `agent on <branch>` and keeps
-the session of the agent that made it; its LPE assessment comes along.
+same code under the same configuration is affected the same way. The verdict records
+`agent on <branch>` and keeps the session of the agent that made it; its LPE assessment
+comes along.
 
 The configuration matters: `CONFIG_TLS` is a module in android16-6.12-2025-12 and absent from
 android16-6.12-2026-09. So an affected verdict, and one that blames the configuration, has
@@ -111,8 +112,9 @@ The first prompt asked the agent to check five things in turn. For a CVE in a dr
 the tree does not have, the agent took 24 to 27 tool calls, two to three minutes, and
 12,000 to 20,000 output tokens; the 36,000 agent verdicts of a first pass were out of reach
 at that rate. The prompt now gives what is known already (which affected files are in the
-tree, which listed commits the branch carries or cites), orders the steps so that the first
-one that can settle the verdict does, and says that a dozen tool calls are enough.
+tree, which listed commits the branch carries or cites, the GKI configuration), orders the
+steps so that the first one that can settle the verdict does, and says that a dozen tool
+calls are enough.
 
 Measured on 2026-12-01, with the effort of the Claude Code settings, `xhigh`:
 
@@ -276,6 +278,7 @@ artifacts (`stdout.log`, `launch.json`, ...) in one place.
 | `--strict-mcp-config` | No MCP servers. |
 | `--tools`, `--allowedTools` | The agent's tool surface. |
 | `--settings <sandbox>` | Confinement, see below. |
+| `--no-session-persistence` | Unless `transcripts` is on: the CLI would keep each session on disk. |
 | `extra_args` | Go right after `-p`: `--tools` and `--allowedTools` are variadic and would swallow a positional argument placed after them. |
 
 ### Sandbox

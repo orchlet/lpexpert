@@ -8,6 +8,7 @@ Newest first.
   the two definitions overlapped, and one CVE was rated either way between runs.
 - Quote the GKI configuration in the agent prompts: an agent looks a symbol up instead of
   reading the file, and nothing is built in a worktree.
+- Record what a verdict and an LPE assessment cost, and what a first pass adds up to.
 - Report one line per CVE with a column per branch, which shows its LPE potential or why the
   branch is not affected; list uncertain verdicts too.
 - Take up an affected verdict that lost its LPE assessment on the next run, before new work.

@@ -105,7 +105,8 @@ build it.
 Branches of one kernel, such as the android16 snapshots, share most of their code. A verdict
 an agent made on one branch holds for another when every affected file has the same content
 and every configuration value the verdict cites is the same, and the verdict rests on nothing
-else except commits the announcement lists. The other branch gets that verdict, and its LPE assessment, without an agent.
+else except commits the announcement lists. The other branch gets that verdict, and its LPE
+assessment, without an agent.
 
 The agent gets the CVE record, which affected files are in the tree, what the history
 already knows about the listed commits, and the GKI configuration. It is asked to settle the
@@ -132,3 +133,6 @@ drops the LPE assessment of the one it replaces.
 A verdict records who made it: the history, an agent, or an agent on another branch. An
 affected verdict whose LPE assessment is missing, because its run stopped or the assessment
 failed, is the first thing the next run takes up.
+
+An uncertain verdict stays as it is until new commits settle it through the history or a
+person settles it, so the report lists those CVEs too, after the affected ones.
