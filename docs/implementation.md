@@ -2,6 +2,16 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Configuration
+
+`lpexpert.toml` at the repository root records every setting with its default value, and a
+test keeps the file equal to the defaults in code. `lpexpert.config.load_config` parses it.
+
+Settings are pydantic models that forbid unknown keys: a misspelled key, an unknown table,
+or a wrong type fails when the file is loaded instead of being ignored. Booleans are
+strict, so `"yes"` is an error rather than `true`. Each block owns its settings class next
+to the code that reads it, and `Config` only assembles them.
+
 ## Claude backend
 
 `lpexpert.claude.ClaudeBackend` is an orchlet `AgentBackend` that drives the local Claude

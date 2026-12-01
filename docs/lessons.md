@@ -1,5 +1,9 @@
 # Lessons
 
+- A validated-looking config loader accepted everything: `TypeAdapter(Annotated[Dataclass,
+  ConfigDict(extra="forbid")])` type-checks, but pydantic 2.14 neither applies the config
+  to plain dataclasses nor accepts dicts for them in strict mode. A test with a misspelled
+  key caught it; `BaseModel` with `model_config` is the form that works.
 - A "read-only" Bash allowlist was not read-only: Claude Code matches command prefixes, so
   `git log --output=<file>` wrote files and `git grep --open-files-in-pager=<cmd>` ran
   commands while every rule said read-only. Probe a security property from inside the agent,

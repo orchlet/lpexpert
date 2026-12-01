@@ -1,0 +1,24 @@
+# lpexpert configuration. The values here are the defaults; `model` is left out because it has none.
+
+[claude]
+# model = "opus"
+tools = ["Read", "Grep", "Glob", "Bash"]
+permission_mode = "dontAsk"
+allowed_tools = [
+    "Bash(git blame:*)",
+    "Bash(git branch -a --contains:*)",
+    "Bash(git branch -r --contains:*)",
+    "Bash(git branch --contains:*)",
+    "Bash(git describe:*)",
+    "Bash(git diff:*)",
+    "Bash(git log:*)",
+    "Bash(git ls-files:*)",
+    "Bash(git ls-tree:*)",
+    "Bash(git merge-base:*)",
+    "Bash(git rev-list:*)",
+    "Bash(git rev-parse:*)",
+    "Bash(git show:*)",
+    "Bash(git tag --contains:*)",
+]
+sandbox = true
+extra_args = []
