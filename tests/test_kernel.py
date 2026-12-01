@@ -111,11 +111,15 @@ class BranchTests(KernelCase):
         self.assertEqual(branch.carriers([fix]), {})
         self.assertEqual(branch.carriers([named]), {named: self.tip("b1")})
 
-    def test_files_are_those_of_the_tip(self):
-        self.assertEqual(self.trees.branch("b1").files, {".gitignore", "Makefile", "a.c"})
-        self.assertEqual(
-            self.trees.branch("b2").files, {".gitignore", "Makefile", "a.c", "b2-only.c"}
-        )
+    def test_blobs_and_configuration_come_from_the_tip(self):
+        b1, b2 = self.trees.branch("b1"), self.trees.branch("b2")
+        shared = {".gitignore", "a.c", "arch/arm64/configs/gki_defconfig"}
+        self.assertEqual(b1.blobs.keys(), shared | {"Makefile"})
+        self.assertEqual(b2.blobs.keys(), shared | {"Makefile", "b2-only.c"})
+        self.assertEqual(b1.blobs["a.c"], b2.blobs["a.c"])
+        self.assertNotEqual(b1.blobs["Makefile"], b2.blobs["Makefile"])
+        self.assertEqual(self.trees.config("b1"), {"CONFIG_A": "y", "CONFIG_D": "y"})
+        self.assertEqual(self.trees.config("b2"), {"CONFIG_A": "y"})
 
 
 if __name__ == "__main__":

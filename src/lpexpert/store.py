@@ -151,10 +151,22 @@ CREATE TABLE IF NOT EXISTS sync (
 """
 
 _CVE_COLUMNS = "id, rejected, title, description, fixes, files, message_id, date, digest"
+_VERDICT_COLUMNS = (
+    "cve_id, branch, status, reason, confidence, summary, evidence, decided_by, cve_digest,"
+    " session_id, created_at"
+)
+_LPE_COLUMNS = (
+    "cve_id, branch, potential, summary, preconditions, mitigations, evidence, session_id,"
+    " created_at"
+)
 
 
 def _json(value: object) -> str:
     return json.dumps(value)
+
+
+def _items(text: object) -> list[Evidence]:
+    return [Evidence(**item) for item in cast(list[dict[str, str]], json.loads(cast(str, text)))]
 
 
 def _announcement(row: tuple[object, ...]) -> Announcement:
@@ -172,12 +184,63 @@ def _announcement(row: tuple[object, ...]) -> Announcement:
     )
 
 
+def _verdict(row: tuple[object, ...]) -> VerdictRecord:
+    cve_id, branch, status, reason, confidence, summary, evidence, by, digest, session, at = row
+    return VerdictRecord(
+        cast(str, cve_id),
+        cast(str, branch),
+        Triage(
+            cast(Status, status),
+            cast(Reason | None, reason),
+            cast(Confidence, confidence),
+            cast(str, summary),
+            _items(evidence),
+        ),
+        cast(str, by),
+        cast(str, digest),
+        cast(str | None, session),
+        cast(str, at),
+    )
+
+
+def _lpe(row: tuple[object, ...]) -> LpeRecord:
+    cve_id, branch, potential, summary, preconditions, mitigations, evidence, session, at = row
+    return LpeRecord(
+        cast(str, cve_id),
+        cast(str, branch),
+        LpeFindings(
+            cast(Potential, potential),
+            cast(str, summary),
+            cast(str, preconditions),
+            list(cast(list[str], json.loads(cast(str, mitigations)))),
+            _items(evidence),
+        ),
+        cast(str | None, session),
+        cast(str, at),
+    )
+
+
+SCHEMA_VERSION = "1"
+
+
 class Store:
     def __init__(self, path: str | PathLike[str]) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
+            # A file from another version of lpexpert has tables this one reads differently.
+            version = db.execute("SELECT value FROM sync WHERE name = 'schema'").fetchone()
+            if version is not None and version[0] != SCHEMA_VERSION:
+                raise RuntimeError(
+                    f"{self.path} has schema version {version[0]}, not {SCHEMA_VERSION}: "
+                    "move the file away to start over"
+                )
+            db.execute(
+                "INSERT INTO sync (name, value) VALUES ('schema', ?) "
+                "ON CONFLICT(name) DO UPDATE SET value = excluded.value",
+                (SCHEMA_VERSION,),
+            )
 
     @contextmanager
     def _connect(self) -> Generator[sqlite3.Connection]:
@@ -232,6 +295,23 @@ class Store:
         with self._connect() as db:
             row = db.execute(f"SELECT {_CVE_COLUMNS} FROM cve WHERE id = ?", (cve_id,)).fetchone()
         return _announcement(tuple(row)) if row is not None else None
+
+    def verdict(self, cve_id: str, branch: str) -> VerdictRecord | None:
+        """The current verdict on ``branch``, or None when it has none or the record changed."""
+        with self._connect() as db:
+            row = db.execute(
+                f"SELECT {_VERDICT_COLUMNS} FROM verdict v JOIN cve c ON c.id = v.cve_id "
+                "WHERE v.cve_id = ? AND v.branch = ? AND v.cve_digest = c.digest",
+                (cve_id, branch),
+            ).fetchone()
+        return _verdict(tuple(row)) if row is not None else None
+
+    def lpe(self, cve_id: str, branch: str) -> LpeRecord | None:
+        with self._connect() as db:
+            row = db.execute(
+                f"SELECT {_LPE_COLUMNS} FROM lpe WHERE cve_id = ? AND branch = ?", (cve_id, branch)
+            ).fetchone()
+        return _lpe(tuple(row)) if row is not None else None
 
     def pending(self, branch: str) -> list[Announcement]:
         """Announcements without a verdict for ``branch`` that matches their current record."""

@@ -102,8 +102,16 @@ Everything else goes to an agent: the code may never have been in this branch, i
 here only through a backport, the fix may be incomplete, or the GKI configuration may not
 build it.
 
-The agent gets the CVE record and what the history already knows about the listed commits in
-the branch, and answers with a status, a reason, a confidence, a summary, and evidence.
+Branches of one kernel, such as the android16 snapshots, share most of their code. A verdict
+an agent made on one branch holds for another when every affected file has the same content
+and every configuration value the verdict cites is the same, and the verdict rests on nothing
+else. The other branch gets that verdict, and its LPE assessment, without an agent.
+
+The agent gets the CVE record, which affected files are in the tree, and what the history
+already knows about the listed commits. It is asked to settle the verdict in as few steps as
+it can, because an agent verdict costs minutes where the history costs milliseconds. It
+answers with a status, a reason, a confidence, a summary, and evidence; an affected verdict
+cites the configuration symbol that builds the code.
 
 ### LPE assessment
 
@@ -119,3 +127,5 @@ from and to the branch, and is redone when the record changes. Affected and unce
 verdicts stay open, because new commits in the branch can settle them; the history re-checks
 them on every start, and nothing else re-opens a verdict an agent made. Writing a verdict
 drops the LPE assessment of the one it replaces.
+
+A verdict records who made it: the history, an agent, or an agent on another branch.

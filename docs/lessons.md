@@ -25,3 +25,20 @@
   so the branch carries X" made a `Fixes:` tag count as a fix, and would have re-run the
   agent for every affected CVE at each start. State a rule by what it must guarantee, then
   write the test for the case where the loose reading breaks that.
+- A real run on code Pyright has not passed is a wasted run. It had already reported the
+  `UnboundLocalError` (a local named after a module-level function) that killed the first
+  four agent tasks. Run the checks before spending agents, not after.
+- orchlet compares what a flow or a task receives by fingerprinting it, so a flow may only
+  receive data. Handing it the agent definitions aborted the runtime; the definitions are
+  built inside the flow from the backend and the settings instead.
+- An option that names things narrows. `--cve ID` added the CVE to everything that was open
+  instead of analyzing it alone, and queued ten thousand agent runs; it was stopped after
+  42 seconds.
+- Measure one real agent run before building around it. The first prompt made a CVE in a
+  driver the tree does not have take 24 to 27 tool calls, and at that rate the first pass
+  was out of reach. Facts that are known before the agent starts are cheaper than any
+  instruction to be thorough.
+- A rich table cell parses square brackets as markup, and a CVE summary is full of them:
+  `[with brackets]` vanished from the report. Hand the cell a `Text`.
+- Python's `re` accepts only fixed-width look-behind, also when each alternative has its
+  own fixed width; put the alternation in a normal group.

@@ -41,15 +41,18 @@ def posts(repo: Path, messages: Sequence[str], name: str = "m") -> list[str]:
 
 MAKEFILE = "VERSION = {major}\nPATCHLEVEL = {minor}\nSUBLEVEL = {level}\nEXTRAVERSION =\n"
 ELSEWHERE = "a" * 40
+GKI_CONFIG = "arch/arm64/configs/gki_defconfig"
 
 
 def ack_like(path: Path, branch: str = "b1") -> dict[str, str]:
     """A remote in the shape of ACK: a shared history, a branch that fixed a bug, and one
-    that backported the fix under its own hash."""
+    that backported the fix under its own hash and changed the configuration."""
     source = repository(path, branch)
     (source / ".gitignore").write_text("*.o\n")
     (source / "Makefile").write_text(MAKEFILE.format(major=6, minor=1, level=5))
     (source / "a.c").write_text("int broken(void) { return 1; }\n")
+    (source / GKI_CONFIG).parent.mkdir(parents=True)
+    (source / GKI_CONFIG).write_text("CONFIG_A=y\nCONFIG_D=y\n")
     root = commit(source, f"Import the driver\n\nBug: 123456789012345\nReferences: {ELSEWHERE}\n")
     run(source, "tag", "b1_r1")
     (source / "a.c").write_text("int fixed(void) { return 0; }\n")
@@ -59,6 +62,7 @@ def ack_like(path: Path, branch: str = "b1") -> dict[str, str]:
     run(source, "checkout", "-q", "b2")
     (source / "Makefile").write_text(MAKEFILE.format(major=6, minor=2, level=""))
     (source / "b2-only.c").write_text("int more(void) { return 2; }\n")
+    (source / GKI_CONFIG).write_text("CONFIG_A=y\n")
     commit(source, f'BACKPORT: net: prepare the fix\n\nFixes: {followup[:12]} ("net: fix")\n')
     run(source, "cherry-pick", "-x", fix)
     backport = run(source, "rev-parse", "HEAD").strip()

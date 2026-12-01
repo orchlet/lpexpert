@@ -2,6 +2,84 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Analysis
+
+`lpexpert.analysis` decides what each branch needs and runs the agents on it.
+
+### What the history settles
+
+`prepare()` goes through a branch's CVEs that have no verdict, and those with an affected or
+uncertain one, newest first. It writes a verdict without an agent when one follows from the
+history:
+
+- **A complete fix.** The fix commits of one kernel series form a group, because a fix can
+  have several commits and half of it fixes nothing. The branch is fixed when it carries
+  every commit of at least one group and no other group is only half here. The branch
+  carries a commit when the commit is in its history, or a backport in its history names it
+  as its source; a citation, a `Fixes:` tag for instance, does not count.
+- **A later introduction.** The branch is not affected when every introduction names a later
+  series than its own, no affected file is in the tree, and no commit of the branch carries
+  or cites a commit that introduced the bug. Of the 2,406 CVEs introduced after 6.12, this
+  settles 790 on android16-6.12-2025-09. For 29 of the rest a commit of the branch cites
+  the introduction, and one of them, CVE-2026-98928, turned out affected: ACK had backported
+  the code the bug is in.
+
+| Branch | Fixed | Not introduced | Left for an agent |
+| --- | --- | --- | --- |
+| android16-6.12-2025-09 | 8,553 | 790 | 10,635 |
+| android16-6.12-2025-12 | 9,286 | 790 | 9,902 |
+| android16-6.12-2026-09 | 11,321 | 788 | 7,869 |
+| android17-6.18-2026-09 | 11,959 | 250 | 7,769 |
+
+The first pass takes about 20 seconds per branch, most of it writing the verdicts. Later
+runs check only the affected and uncertain verdicts against the history and write nothing
+unless a fix has landed.
+
+### Verdicts that hold for another branch
+
+The android16 branches are snapshots of one kernel, so most CVEs have the same code on each.
+A verdict an agent made on one branch is written for another when every affected file has
+the same blob on both and every configuration symbol the verdict cites has the same value in
+both GKI configurations, and the verdict cites no commit. The same code under the same
+configuration is affected the same way. The verdict records `agent on <branch>` and keeps
+the session of the agent that made it; its LPE assessment comes along.
+
+The configuration matters: `CONFIG_TLS` is a module in android16-6.12-2025-12 and absent from
+android16-6.12-2026-09. So an affected verdict, and one that blames the configuration, has
+to cite a `config` item, and an answer without one is refused.
+
+### Agents
+
+- A triage agent answers with one JSON object: status, reason, confidence, summary, and
+  evidence. `Answer` takes the object even from inside a code fence, pydantic builds a
+  `Triage` from it, and a check refuses a verdict that contradicts itself: a reason on an
+  affected verdict, no reason on a not affected one, no summary, no evidence, or no `config`
+  item where the verdict depends on one. A refused answer is a failed attempt, and orchlet
+  hands its error to the agent with the next attempt.
+- An affected verdict starts a second agent in a fresh session, which judges the
+  reachability from an untrusted app, the primitive the bug gives, and the mitigations in the
+  tree, and rates the LPE potential.
+- What the turns of a branch spent is summed from the CLI's result objects and logged.
+
+### The cost of a verdict
+
+The first prompt asked the agent to check five things in turn. For a CVE in a driver that
+the tree does not have, the agent took 24 to 27 tool calls, two to three minutes, and
+12,000 to 20,000 output tokens; the 36,000 agent verdicts of a first pass were out of reach
+at that rate. The prompt now gives what is known already (which affected files are in the
+tree, which listed commits the branch carries or cites), orders the steps so that the first
+one that can settle the verdict does, and says that a dozen tool calls are enough.
+
+### Flow
+
+orchlet runs one flow per invocation. It walks the configured branches in order, calls
+`prepare()` for each, and maps an `assess` flow over the work: the triage agent, the verdict
+written, then for an affected verdict the LPE agent and its assessment. Members settle
+independently; a failed one is logged with its CVE and counted, and the command exits with 1.
+
+orchlet fingerprints what a flow or task receives, so a flow gets data only: `Plan` carries
+the backend and the settings, and `assess` builds the agent definitions from them.
+
 ## Kernel trees
 
 `lpexpert.kernel` keeps the ACK clone and tells what each branch's history holds.
@@ -72,13 +150,16 @@ it. A connection is opened per call, so any thread may use the store.
 | `cve` | CVE | The latest announcement wins. `digest` is the SHA-256 of that announcement. |
 | `verdict` | CVE and branch | Current only while `cve_digest` equals the CVE's `digest`. |
 | `lpe` | affected CVE and branch | Dropped whenever its verdict is written again. |
-| `sync` | name | Bookkeeping such as the last mirror head. |
+| `backport` | Named commit and a commit that names it | Built from the ACK clone, see *Kernel trees*. |
+| `sync` | name | Bookkeeping: the last mirror head, the indexed tip of each branch, the schema version. |
 
 - `fixes`, `files`, `evidence`, and `mitigations` are JSON columns.
 - `pending(branch)` lists CVEs without a current verdict; `unsettled(branch)` lists those
   whose current verdict is affected or uncertain.
 - Statuses, reasons, confidences, and potentials are plain text columns. The literal types
   at the top of `store.py` are the single list of allowed values.
+- The schema version is stored in the file. One written under another version is refused
+  rather than misread; there are no migrations, the file is still cheap to rebuild.
 
 ## Configuration
 
@@ -89,6 +170,13 @@ Settings are pydantic models that forbid unknown keys: a misspelled key, an unkn
 or a wrong type fails when the file is loaded instead of being ignored. Booleans are
 strict, so `"yes"` is an error rather than `true`. Each block owns its settings class next
 to the code that reads it, and `Config` only assembles them.
+
+| Section | Holds |
+| --- | --- |
+| `[claude]` | How the agent CLI is called, see the table under *Claude backend*. |
+| `[analysis]` | How the agents run, see the table under *Command line*. |
+| `[kernel]` | `url` of ACK and the `branches` to triage. |
+| `[lore]` | `url` of the archive's git epoch. |
 
 ## Claude backend
 
@@ -166,7 +254,7 @@ the same template.
 | `permission_mode` | `dontAsk` | Claude Code permission mode |
 | `allowed_tools` | read-only git commands | Claude Code allow rules |
 | `sandbox` | `true` | Confinement above, including the startup check |
-| `extra_args` | empty | Verbatim CLI arguments |
+| `extra_args` | empty | Verbatim CLI arguments, for instance `--effort medium` or `--bare` |
 
 Settings are pydantic models with unknown keys forbidden, so a misspelled key fails where
 the settings are built rather than being ignored.

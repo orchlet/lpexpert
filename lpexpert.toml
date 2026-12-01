@@ -38,3 +38,9 @@ allowed_tools = [
 ]
 sandbox = true
 extra_args = []
+
+[analysis]
+# How many agents run at once, how many attempts each gets, and the seconds allowed per attempt.
+concurrency = 4
+attempts = 3
+timeout = 900

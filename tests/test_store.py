@@ -54,6 +54,11 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.store = Store(Path(directory.name) / "lpexpert.db")
 
+    def test_a_file_written_under_another_schema_is_refused(self):
+        self.store.sync_set("schema", "0")
+        with self.assertRaisesRegex(RuntimeError, "schema version 0"):
+            Store(self.store.path)
+
     def test_the_latest_announcement_of_a_cve_wins(self):
         first = announcement("CVE-2026-0001")
         second = replace(first, rejected=True, digest="digest-2")

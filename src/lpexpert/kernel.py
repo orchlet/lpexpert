@@ -60,6 +60,18 @@ def _messages(revisions: str, repository: Path) -> Iterator[tuple[str, str]]:
         yield commit, message
 
 
+def _settings(text: str) -> dict[str, str]:
+    """The values a kernel configuration assigns, with ``n`` for what it leaves out."""
+    settings: dict[str, str] = {}
+    for line in text.splitlines():
+        name, separator, value = line.partition("=")
+        if line.startswith("# CONFIG_") and line.endswith(" is not set"):
+            settings[line[2 : -len(" is not set")]] = "n"
+        elif separator and name.startswith("CONFIG_"):
+            settings[name] = value
+    return settings
+
+
 class Branch:
     """One branch as it stands: its worktree, its version, and the upstream commits it carries."""
 
@@ -68,9 +80,7 @@ class Branch:
         self.name = name
         self.worktree = trees.worktree(name)
         self.version = trees.version(name)
-        self.files = frozenset(
-            git("ls-tree", "-r", "--name-only", "-z", name, repo=repository).split("\0")
-        ) - {""}
+        self.blobs = trees.blobs(name)
         self._repository = repository
         self._commits = set(run_git("rev-list", name, repo=repository).stdout.split())
         self._named: dict[str, list[tuple[str, str, bool]]] = {}
@@ -138,9 +148,34 @@ class KernelTrees:
         self.repository = Path(root) / "common.git"
         self.settings = settings
         self.store = store
+        self._blobs: dict[str, dict[str, str]] = {}
+        self._configs: dict[str, dict[str, str]] = {}
 
     def worktree(self, branch: str) -> Path:
         return self.repository.parent / branch
+
+    def blobs(self, name: str) -> dict[str, str]:
+        """The blob of every file at the tip of branch ``name``."""
+        if name not in self._blobs:
+            listing = git(
+                "ls-tree",
+                "-r",
+                "-z",
+                "--format=%(objectname)%x09%(path)",
+                name,
+                repo=self.repository,
+            )
+            self._blobs[name] = dict(
+                entry.split("\t", 1)[::-1] for entry in listing.split("\0") if entry
+            )
+        return self._blobs[name]
+
+    def config(self, name: str) -> dict[str, str]:
+        """The values the GKI configuration of branch ``name`` assigns."""
+        if name not in self._configs:
+            text = git("show", f"{name}:{GKI_CONFIG}", repo=self.repository)
+            self._configs[name] = _settings(text)
+        return self._configs[name]
 
     def version(self, branch: str) -> str:
         """The kernel version the branch builds, such as ``6.12.38``."""

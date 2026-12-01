@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-01
 
+- Triage with the history first and with agents for the rest; assess LPE on affected
+  branches; let a verdict hold for branches with the same code and cited configuration.
 - Keep an ACK clone with a worktree per branch, and index which commits are backports of
   which; frozen branches take fixes as cherry-picks under their own hashes.
 - Load CVE announcements from a mirror of the lore archive; only new commits are read.
