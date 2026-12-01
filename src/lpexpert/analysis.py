@@ -64,6 +64,7 @@ class Work:
     cve: Announcement
     branch: str
     version: str
+    config: str
     carriers: Mapping[str, str]
     cited: Mapping[str, str]
     absent: tuple[str, ...]
@@ -261,6 +262,7 @@ def prepare(
     carried = branch.carriers(listed)
     cited = {commit: by for commit, by in branch.citations(listed).items() if commit not in carried}
     own = series(branch.version)
+    config = trees.config_text(name)
     open_ = {cve.id for cve in fresh} | lacking.keys()
     work: list[Work] = []
     by_git = held = counted = 0
@@ -268,7 +270,7 @@ def prepare(
         carriers = {commit: carried[commit] for commit in commits(cve) if commit in carried}
         citations = {commit: cited[commit] for commit in commits(cve) if commit in cited}
         absent = tuple(path for path in cve.files if path not in branch.blobs)
-        item = Work(cve, name, branch.version, carriers, citations, absent)
+        item = Work(cve, name, branch.version, config, carriers, citations, absent)
         if (triage := settled(cve, carriers, citations, branch.blobs.keys(), own)) is not None:
             record = VerdictRecord(cve.id, name, triage, "git", cve.digest, None, _now())
             store.save_verdict(record)
@@ -381,8 +383,9 @@ def _later(work: Work) -> str:
 
 KERNEL = """# The kernel
 - ACK branch {branch}, which is Linux {version}
-- The kernel is arm64, configured by {config} in this tree
-- Your working directory is a checkout of this branch at its tip"""
+- The kernel is arm64. Its GKI configuration, {config}, is quoted in full at the end
+- Your working directory is a checkout of this branch at its tip. Nothing is built here: read
+  the configuration and the Kconfig files instead"""
 
 LATER = """This CVE was introduced in a kernel series later than this branch's, so its code is here only if ACK backported it, which ACK does for some features. When the first step finds code that looks like the buggy code, make sure it is the code the description means. The history above says whether a commit of this branch cites the commit that introduced the bug.
 
@@ -408,10 +411,15 @@ The branch is affected when the buggy code is in this tree, the GKI kernel build
 1. Is the buggy code in this tree? Read the affected files that are present and look for what the description says is wrong. An absent file has no code here; search once for the functions and structures the description names, because code also moves between files. When the code is nowhere in the tree, answer not_affected with the reason not_introduced.
 2. Is the code in the buggy state? When the code is here, check for the fault the description describes: the missing check, the wrong order, the reference that is not dropped. When the code was never written that way here, or already behaves as the fix would make it, answer not_affected with the reason that fits.
 3. Is the fix complete? Only when the history shows some commits of a fix in this branch and others missing: read the ones that are here (`git show <commit>`) and judge whether they already fix the bug as the code stands in this tree. When they do, answer not_affected with the reason fixed.
-4. Is it built? Find the Kconfig symbols that build the affected files: the Makefile next to them says `obj-$(CONFIG_...)`. A symbol is defined in any `Kconfig` file of the tree, not only near the files it builds: search for the line `config <NAME>` with the Grep tool and its glob set to `Kconfig*`, and read what the symbol depends on and defaults to. Then read {config}: `=y` is built in, `=m` is a module that GKI ships, and a symbol that is absent is off unless its Kconfig `default` turns it on. When the GKI kernel does not build the code, answer config_disabled; when only another architecture builds it, answer not_arm64.
+4. Is it built? Find the Kconfig symbols that build the affected files: the Makefile next to them says `obj-$(CONFIG_...)`. A symbol is defined in any `Kconfig` file of the tree, not only near the files it builds: search for the line `config <NAME>` with the Grep tool and its glob set to `Kconfig*`, and read what the symbol depends on and defaults to. Then look the symbol up in the configuration at the end: `=y` is built in, `=m` is a module that GKI ships, and a symbol it does not list is off unless its Kconfig `default` turns it on. When the GKI kernel does not build the code, answer config_disabled; when only another architecture builds it, answer not_arm64.
 5. Otherwise the branch is affected.
 
-When something the verdict depends on cannot be established from this tree, answer uncertain and say what is missing. `git log` walks more than a million commits on this tree and is slow: limit it with a path or a date (`--since=<year>-01-01`), and skip it when the tree answers the question."""
+When something the verdict depends on cannot be established from this tree, answer uncertain and say what is missing. `git log` walks more than a million commits on this tree and is slow: limit it with a path or a date (`--since=<year>-01-01`), and skip it when the tree answers the question.
+
+# The GKI configuration
+```
+{defconfig}
+```"""
 
 TRIAGE_ANSWER = """# The answer
 Return one JSON object and nothing else: no prose around it and no code fence.
@@ -442,9 +450,9 @@ Take the attacker to be an untrusted app: no permissions, confined by SELinux, o
 
 Settle three things in the order below and stop at the first that settles the potential: about fifteen tool calls are enough, and an app that cannot reach the code makes the rest moot.
 
-1. Can an app reach the code? Find the entry point that reaches the buggy code (a system call, an ioctl on a device node, a netlink family, a mount, a network protocol, a file under /proc or /sys) and who can use it on Android. An app cannot mount and cannot load modules; it reaches a device node, a netlink family, or a privileged operation only when a capability, a group, or SELinux lets it; and it has no user namespaces and no unprivileged BPF unless {config} says so. When reaching the bug takes what an app does not have by default, rate the potential low, or none when no local attacker short of root gains anything from it.
+1. Can an app reach the code? Find the entry point that reaches the buggy code (a system call, an ioctl on a device node, a netlink family, a mount, a network protocol, a file under /proc or /sys) and who can use it on Android. An app cannot mount and cannot load modules; it reaches a device node, a netlink family, or a privileged operation only when a capability, a group, or SELinux lets it; and it has no user namespaces and no unprivileged BPF unless the configuration says so. When reaching the bug takes what an app does not have by default, rate the potential low, or none when no local attacker short of root gains anything from it.
 2. What does the bug give? Name the bug class as it appears in this code path (use-after-free, out-of-bounds access, refcount bug, type confusion, information leak, race, logic error) and what control an attacker has over the object, the offset, or the timing. When the worst it does is crash the kernel, leak nothing sensitive, or misbehave without crossing a privilege boundary, the potential is none.
-3. What stands in the way? For this bug class alone, read in {config} the symbols that matter: the allocator hardening, CFI, MTE, and pointer authentication for a memory bug, and whatever governs reachability. Do not survey the whole configuration.
+3. What stands in the way? For this bug class alone, look up in the configuration at the end the symbols that matter: the allocator hardening, CFI, MTE, and pointer authentication for a memory bug, and whatever governs reachability. A symbol it does not list is off unless its Kconfig `default` turns it on. Do not survey the whole configuration.
 
 Rate the potential of the bug on this kernel:
 - high: an untrusted app can reach it and it gives a controllable corruption of kernel memory or an equivalent primitive.
@@ -453,7 +461,12 @@ Rate the potential of the bug on this kernel:
 - none: no way to cross a privilege boundary locally (a leak of nothing sensitive, a denial of service only, reachable by privileged code only).
 - unknown: the tree does not settle what decides it.
 
-Ground every claim in this tree; do not rate from the title alone. That an app cannot reach the bug, or that the bug is not exploitable, is a fine answer. So is saying that an app can. Avoid `git log`: the tree and the configuration answer these questions."""
+Ground every claim in this tree; do not rate from the title alone. That an app cannot reach the bug, or that the bug is not exploitable, is a fine answer. So is saying that an app can. Avoid `git log`: the tree and the configuration answer these questions.
+
+# The GKI configuration
+```
+{defconfig}
+```"""
 
 LPE_ANSWER = """# The answer
 Return one JSON object and nothing else: no prose around it and no code fence.
@@ -474,7 +487,7 @@ def triage_prompt(work: Work) -> str:
         files=_files(work),
         history=_history(work),
         later=_later(work),
-        config=GKI_CONFIG,
+        defconfig=work.config,
     )
     return f"{body}\n\n{TRIAGE_ANSWER}"
 
@@ -487,7 +500,7 @@ def lpe_prompt(work: Work, triage: Triage) -> str:
         cve=_cve(work.cve),
         summary=triage.summary,
         evidence=evidence,
-        config=GKI_CONFIG,
+        defconfig=work.config,
     )
     return f"{body}\n\n{LPE_ANSWER}"
 

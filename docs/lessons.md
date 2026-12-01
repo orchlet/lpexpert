@@ -42,3 +42,7 @@
   `[with brackets]` vanished from the report. Hand the cell a `Text`.
 - Python's `re` accepts only fixed-width look-behind, also when each alternative has its
   own fixed width; put the alternation in a normal group.
+- An agent's effort comes from the user's Claude Code settings, not from the code that runs
+  it: the same prompt thought for nine minutes at `xhigh` and three at `medium`, and reached
+  a shallower conclusion. Measure a prompt at the effort that will be in force, and name the
+  effort with every cost figure.

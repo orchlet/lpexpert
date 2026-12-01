@@ -96,7 +96,12 @@ to cite a `config` item, and an answer without one is refused.
   hands its error to the agent with the next attempt.
 - An affected verdict starts a second agent in a fresh session, which judges the
   reachability from an untrusted app, the primitive the bug gives, and the mitigations in the
-  tree, and rates the LPE potential.
+  tree, and rates the LPE potential high, medium, low, none, or unknown. An app that cannot
+  reach the bug makes the rest moot, so that is the first question and the steps stop at the
+  first that settles the rating.
+- Both prompts carry what the agent would otherwise read for: the affected files that are in
+  the tree, what the history knows about the listed commits, and the whole GKI configuration,
+  21 KB. Nothing is built in a worktree, and the prompt says so.
 - What the turns of a branch spent is summed from the CLI's result objects and logged.
 
 ### The cost of a verdict
@@ -108,6 +113,28 @@ at that rate. The prompt now gives what is known already (which affected files a
 tree, which listed commits the branch carries or cites), orders the steps so that the first
 one that can settle the verdict does, and says that a dozen tool calls are enough.
 
+Measured on 2026-12-01, with the effort of the Claude Code settings, `xhigh`:
+
+| Agent | Typical | Slowest seen |
+| --- | --- | --- |
+| Triage | 40 seconds, 8 tool calls, 3,000 output tokens | 3 minutes, 17 tool calls, 71,000 |
+| LPE assessment | 4 minutes, 20 tool calls, 25,000 output tokens | 13 minutes, 31 tool calls, 65,000 |
+
+An agent spends its time thinking, not in its tools: an assessment is some five rounds of
+reading with a minute or three of thought between them. Quoting the configuration did not
+shorten a typical CVE; it took the one triage that had hunted for a symbol behind three
+`select`s from three minutes to one.
+
+The assessments are the cost of a first pass. How many CVEs turn out affected is not known
+yet: the fourteen triaged so far were chosen by hand, and eight are affected. If one in
+three is, the four branches need about ten thousand assessments, 700 agent hours; at
+`concurrency = 4` that is a week. Each agent is a 200 MB process that mostly waits, so a
+larger `concurrency` shortens it in proportion.
+
+The effort is the other lever, and lpexpert leaves it to the CLI: `[claude] extra_args =
+["--effort", "medium"]` made one assessment take 3 minutes and 11,500 output tokens instead
+of 9.5 minutes and 45,000, and rate it low where `xhigh` rated none, having stopped before
+the SELinux class that decides whether an app may open the socket.
 ### Flow
 
 orchlet runs one flow per invocation. It walks the configured branches in order, calls

@@ -150,6 +150,7 @@ class KernelTrees:
         self.store = store
         self._blobs: dict[str, dict[str, str]] = {}
         self._configs: dict[str, dict[str, str]] = {}
+        self._config_texts: dict[str, str] = {}
 
     def worktree(self, branch: str) -> Path:
         return self.repository.parent / branch
@@ -170,11 +171,16 @@ class KernelTrees:
             )
         return self._blobs[name]
 
+    def config_text(self, name: str) -> str:
+        """The GKI configuration file of branch ``name`` as the tree has it."""
+        if name not in self._config_texts:
+            self._config_texts[name] = git("show", f"{name}:{GKI_CONFIG}", repo=self.repository)
+        return self._config_texts[name]
+
     def config(self, name: str) -> dict[str, str]:
         """The values the GKI configuration of branch ``name`` assigns."""
         if name not in self._configs:
-            text = git("show", f"{name}:{GKI_CONFIG}", repo=self.repository)
-            self._configs[name] = _settings(text)
+            self._configs[name] = _settings(self.config_text(name))
         return self._configs[name]
 
     def version(self, branch: str) -> str:

@@ -13,6 +13,7 @@ from lpexpert.analysis import (
     AnalysisSettings,
     Job,
     Work,
+    lpe_prompt,
     triage_prompt,
     prepare,
     run,
@@ -307,6 +308,15 @@ class PromptTests(HistoryCase):
         prompt = triage_prompt(prepare(self.trees, "b2", self.store)[0])
         self.assertIn("  a.c: present\n  gone.c: absent", prompt)
         self.assertIn("later than this branch's", prompt)
+
+    def test_both_agents_get_the_configuration_with_the_prompt(self):
+        self.store.save_announcements([cve("6", (LATER,), ("a.c",))])
+        work = prepare(self.trees, "b2", self.store)[0]
+        self.assertIn("\nCONFIG_A=y\n", triage_prompt(work))
+        verdict = Triage(AFFECTED, None, "high", "Buggy here.", EVIDENCE + BUILT)
+        assessment = lpe_prompt(work, verdict)
+        self.assertIn("\nCONFIG_A=y\n", assessment)
+        self.assertIn("Buggy here.", assessment)
 
 
 class RunTests(HistoryCase):

@@ -107,18 +107,19 @@ an agent made on one branch holds for another when every affected file has the s
 and every configuration value the verdict cites is the same, and the verdict rests on nothing
 else except commits the announcement lists. The other branch gets that verdict, and its LPE assessment, without an agent.
 
-The agent gets the CVE record, which affected files are in the tree, and what the history
-already knows about the listed commits. It is asked to settle the verdict in as few steps as
-it can, because an agent verdict costs minutes where the history costs milliseconds. It
-answers with a status, a reason, a confidence, a summary, and evidence; an affected verdict
-cites the configuration symbol that builds the code.
+The agent gets the CVE record, which affected files are in the tree, what the history
+already knows about the listed commits, and the GKI configuration. It is asked to settle the
+verdict in as few steps as it can, because an agent verdict costs minutes where the history
+costs milliseconds. It answers with a status, a reason, a confidence, a summary, and
+evidence; an affected verdict cites the configuration symbol that builds the code.
 
 ### LPE assessment
 
 For each affected CVE and branch, a second agent in a fresh session judges whether an
 unprivileged local attacker could escalate privileges on a device running that GKI kernel:
 how the bug is reached, what the bug class allows, and which GKI mitigations stand in the
-way. The result is a potential rating with preconditions, mitigations, and evidence.
+way. The result is a potential rating, from high to none, with preconditions, mitigations,
+and evidence.
 
 ### Results
 
