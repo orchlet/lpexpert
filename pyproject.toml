@@ -11,6 +11,7 @@ requires-python = ">=3.14"
 dependencies = [
     # orchlet is not published on PyPI; use the local checkout.
     "orchlet @ file:///home/ray/agentflow-playground/orchlet",
+    "pydantic>=2.10,<3",
     "rich>=13.9,<16",
 ]
 

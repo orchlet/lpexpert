@@ -1,0 +1,196 @@
+import json
+import sys
+import tempfile
+import unittest
+import uuid
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from orchlet.errors import BackendError, ConfigurationError
+from orchlet.models import AgentRequest
+from orchlet.runners import CancellationToken
+
+from lpexpert.claude import SANDBOX, ClaudeBackend, ClaudeSettings
+
+HEALTHY = json.dumps({"enabled": True, "unavailableReason": None})
+
+
+def no_events(kind: str, data: Mapping[str, Any]) -> None:
+    pass
+
+
+def fake_claude(directory: Path) -> str:
+    """A stand-in for the CLI that logs every call and answers from canned files."""
+    executable = directory / "claude"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        f"root = Path({str(directory)!r})\n"
+        "with (root / 'calls.jsonl').open('a') as log:\n"
+        "    log.write(json.dumps([sys.argv, sys.stdin.read()]) + '\\n')\n"
+        "name = 'status.json' if 'status' in sys.argv else 'result.json'\n"
+        "answer = json.loads((root / name).read_text())\n"
+        "sys.stdout.write(answer['stdout'])\n"
+        "sys.exit(answer['exit'])\n"
+    )
+    executable.chmod(0o755)
+    return str(executable)
+
+
+def option(argv: list[str], flag: str) -> str:
+    assert flag in argv, argv
+    return argv[argv.index(flag) + 1]
+
+
+class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.executable = fake_claude(self.root)
+        self.answer("status.json", HEALTHY)
+
+    def answer(self, name: str, stdout: str, exit_code: int = 0) -> None:
+        canned = {"stdout": stdout, "exit": exit_code}
+        (self.root / name).write_text(json.dumps(canned))
+
+    def calls(self) -> list[tuple[list[str], str]]:
+        log = self.root / "calls.jsonl"
+        calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+        return [(argv, stdin) for argv, stdin in calls]
+
+    async def test_prompt_is_piped_in_and_the_final_text_is_returned(self):
+        self.answer(
+            "result.json",
+            json.dumps({"type": "result", "result": '{"answer": 42}', "permission_denials": []}),
+        )
+        reply = await ClaudeBackend(executable=self.executable).run_turn(
+            AgentRequest("Rate it", "task", 1), no_events, CancellationToken()
+        )
+        argv, prompt = self.calls()[-1]
+        self.assertEqual(prompt, "Rate it")
+        self.assertEqual(argv[:2], [self.executable, "-p"])
+        self.assertEqual(option(argv, "--output-format"), "json")
+        self.assertEqual(option(argv, "--permission-prompts"), "none")
+        self.assertEqual(option(argv, "--permission-mode"), "dontAsk")
+        self.assertEqual(option(argv, "--tools"), "Read,Grep,Glob,Bash")
+        self.assertIn("Bash(git log:*)", argv)
+        assert reply.session_id is not None
+        self.assertEqual(option(argv, "--session-id"), reply.session_id)
+        self.assertEqual(uuid.UUID(reply.session_id).version, 4)
+        self.assertEqual((reply.text, reply.exit_code), ('{"answer": 42}', 0))
+
+    async def test_an_existing_session_is_resumed(self):
+        self.answer("result.json", json.dumps({"type": "result", "result": "ok"}))
+        reply = await ClaudeBackend(executable=self.executable).run_turn(
+            AgentRequest("And now?", "task", 2, "earlier-session"),
+            no_events,
+            CancellationToken(),
+        )
+        argv = self.calls()[-1][0]
+        self.assertEqual(option(argv, "--resume"), "earlier-session")
+        self.assertNotIn("--session-id", argv)
+        self.assertEqual((reply.text, reply.session_id), ("ok", "earlier-session"))
+
+    def test_settings_shape_the_command(self):
+        settings = ClaudeSettings(
+            model="opus",
+            tools=("Read",),
+            permission_mode="plan",
+            allowed_tools=("Bash(git log:*)", "WebFetch(domain:lore.kernel.org)"),
+            extra_args=("--bare", "--add-dir", "/data"),
+        )
+        command = ClaudeBackend(settings, executable=self.executable).command(
+            "session", resume=False
+        )
+        self.assertEqual(command[2:6], ["--bare", "--add-dir", "/data", "--output-format"])
+        self.assertEqual(option(command, "--permission-mode"), "plan")
+        self.assertEqual(option(command, "--tools"), "Read")
+        self.assertEqual(option(command, "--model"), "opus")
+        allowed = command[command.index("--allowedTools") + 1 :]
+        self.assertEqual(allowed[:2], ["Bash(git log:*)", "WebFetch(domain:lore.kernel.org)"])
+        self.assertEqual(option(command, "--settings"), SANDBOX)
+        self.assertEqual(command[-2:], ["--session-id", "session"])
+
+    def test_the_sandbox_is_confirmed_before_any_turn(self):
+        ClaudeBackend(executable=self.executable)
+        self.assertEqual(
+            self.calls(),
+            [
+                (
+                    [
+                        self.executable,
+                        "--setting-sources",
+                        "user",
+                        "--settings",
+                        SANDBOX,
+                        "sandbox",
+                        "status",
+                    ],
+                    "",
+                )
+            ],
+        )
+
+    def test_an_ineffective_sandbox_stops_the_backend_with_the_cli_reason(self):
+        status = {"enabled": False, "unavailableReason": "socat not installed"}
+        self.answer("status.json", json.dumps(status))
+        with self.assertRaisesRegex(ConfigurationError, "socat not installed"):
+            ClaudeBackend(executable=self.executable)
+
+    def test_anything_but_an_enabled_sandbox_stops_the_backend(self):
+        for answer in (json.dumps({"enabled": False}), "not json", ""):
+            with self.subTest(answer=answer):
+                self.answer("status.json", answer)
+                with self.assertRaisesRegex(ConfigurationError, "not effective"):
+                    ClaudeBackend(executable=self.executable)
+
+    def test_without_the_sandbox_nothing_is_checked_or_passed(self):
+        backend = ClaudeBackend(ClaudeSettings(sandbox=False), executable=self.executable)
+        self.assertEqual(self.calls(), [])
+        self.assertNotIn("--settings", backend.command("session", resume=False))
+
+    async def test_a_failed_turn_keeps_the_cli_diagnostics(self):
+        denial = {"tool_name": "Bash", "tool_input": {"command": "make"}}
+        self.answer(
+            "result.json",
+            json.dumps(
+                {
+                    "type": "result",
+                    "subtype": "success",
+                    "is_error": True,
+                    "result": "API Error: Connection refused",
+                    "permission_denials": [denial],
+                }
+            ),
+            exit_code=1,
+        )
+        events: list[tuple[str, Mapping[str, Any]]] = []
+
+        def emit(kind: str, data: Mapping[str, Any]) -> None:
+            events.append((kind, data))
+
+        with self.assertRaises(BackendError) as caught:
+            await ClaudeBackend(executable=self.executable).run_turn(
+                AgentRequest("Go", "task", 1, "session-a"), emit, CancellationToken()
+            )
+        failure = caught.exception
+        self.assertIn("API Error: Connection refused", str(failure))
+        self.assertEqual(
+            (failure.exit_code, failure.raw_text, failure.session_id),
+            (1, "API Error: Connection refused", "session-a"),
+        )
+        self.assertIn('"is_error": true', failure.stdout)
+        self.assertEqual(events, [("permission_denied", denial)])
+
+    async def test_output_without_a_result_is_a_failed_turn(self):
+        self.answer("result.json", "Not JSON\n")
+        with self.assertRaises(BackendError) as caught:
+            await ClaudeBackend(executable=self.executable).run_turn(
+                AgentRequest("Go", "task", 1), no_events, CancellationToken()
+            )
+        failure = caught.exception
+        self.assertEqual((failure.exit_code, failure.stdout), (0, "Not JSON\n"))
+        self.assertIn("no result", str(failure))

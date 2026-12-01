@@ -1,0 +1,193 @@
+"""Claude Code as an agent backend: the headless CLI runs the agent inside ``cwd``."""
+
+import json
+import subprocess
+import uuid
+from dataclasses import replace
+from os import PathLike
+from typing import Any, Literal, cast
+
+from orchlet.backends import CommandBackend
+from orchlet.contracts import AgentBackend, Emit
+from orchlet.errors import BackendError, ConfigurationError
+from orchlet.models import AgentReply, AgentRequest
+from orchlet.runners import CancellationToken
+from pydantic import BaseModel, ConfigDict, StrictBool
+
+type PermissionMode = Literal[
+    "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"
+]
+
+# Bash writes nothing outside the working directories, has no network, and reads nothing
+# outside them; the file tools stay inside them as well.
+SANDBOX = json.dumps(
+    {
+        "sandbox": {"enabled": True},
+        "permissions": {"blockReadsOutsideWorkingDirectories": True},
+    }
+)
+
+# Prefix rules cannot see a command's options, so only commands without a writing or
+# executing one belong here. `git log`, `git show`, and `git diff` are needed for history
+# and rely on the sandbox to stop `--output=<file>`; `git grep` is out because
+# `--open-files-in-pager=<cmd>` runs <cmd>.
+_GIT = (
+    "git blame",
+    "git branch -a --contains",
+    "git branch -r --contains",
+    "git branch --contains",
+    "git describe",
+    "git diff",
+    "git log",
+    "git ls-files",
+    "git ls-tree",
+    "git merge-base",
+    "git rev-list",
+    "git rev-parse",
+    "git show",
+    "git tag --contains",
+)
+
+
+class ClaudeSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    model: str | None = None
+    tools: tuple[str, ...] = ("Read", "Grep", "Glob", "Bash")
+    permission_mode: PermissionMode = "dontAsk"
+    allowed_tools: tuple[str, ...] = tuple(f"Bash({git}:*)" for git in _GIT)
+    sandbox: StrictBool = True
+    extra_args: tuple[str, ...] = ()
+
+
+class ClaudeBackend(AgentBackend):
+    """Headless Claude Code CLI; the agent works with its built-in tools inside ``cwd``."""
+
+    supports_resume = True
+
+    def __init__(
+        self,
+        settings: ClaudeSettings = ClaudeSettings(),
+        *,
+        executable: str = "claude",
+        cwd: str | PathLike[str] | None = None,
+    ) -> None:
+        self.settings = settings
+        self.executable = executable
+        self.cwd = cwd
+        if settings.sandbox:
+            self._require_sandbox()
+
+    def _require_sandbox(self) -> None:
+        # The CLI accepts settings it cannot honour, so ask what is effectively enabled.
+        probe = subprocess.run(
+            [
+                self.executable,
+                "--setting-sources",
+                "user",
+                "--settings",
+                SANDBOX,
+                "sandbox",
+                "status",
+            ],
+            cwd=self.cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        try:
+            status: Any = json.loads(probe.stdout)
+        except ValueError:
+            status = None
+        effective = cast(dict[str, Any], status) if isinstance(status, dict) else {}
+        if (
+            probe.returncode == 0
+            and effective.get("enabled") is True
+            and effective.get("unavailableReason") is None
+        ):
+            return
+        reason = (
+            effective.get("unavailableReason")
+            or probe.stderr.strip()
+            or f"exit code {probe.returncode}"
+        )
+        raise ConfigurationError(f"Claude sandbox is not effective: {reason}")
+
+    def command(self, session_id: str, *, resume: bool) -> list[str]:
+        settings = self.settings
+        session = ["--resume", session_id] if resume else ["--session-id", session_id]
+        command = [
+            self.executable,
+            "-p",
+            # Extra arguments come first: a positional one would be swallowed by the
+            # variadic --tools and --allowedTools lists below.
+            *settings.extra_args,
+            "--output-format",
+            "json",
+            "--permission-prompts",
+            "none",
+            "--permission-mode",
+            settings.permission_mode,
+            "--setting-sources",
+            "user",
+            "--strict-mcp-config",
+            "--tools",
+            ",".join(settings.tools),
+        ]
+        if settings.model:
+            command += ["--model", settings.model]
+        if settings.allowed_tools:
+            command += ["--allowedTools", *settings.allowed_tools]
+        if settings.sandbox:
+            command += ["--settings", SANDBOX]
+        return [*command, *session]
+
+    async def run_turn(
+        self, request: AgentRequest, emit: Emit, cancellation: CancellationToken
+    ) -> AgentReply:
+        session_id = request.session_id or str(uuid.uuid4())
+        transport = CommandBackend(
+            self.command(session_id, resume=request.session_id is not None), cwd=self.cwd
+        )
+        try:
+            # The session travels in argv, so the transport must not see it as one.
+            reply = await transport.run_turn(replace(request, session_id=None), emit, cancellation)
+        except BackendError as failure:
+            code, stdout, stderr = failure.exit_code, failure.stdout, failure.stderr
+        else:
+            code, stdout, stderr = reply.exit_code, reply.stdout, reply.stderr
+        assert code is not None
+        return _decode(stdout, stderr, code, session_id, emit)
+
+
+def _final_result(stdout: str) -> dict[str, Any]:
+    """The CLI's closing result object, or an empty mapping when it printed none."""
+    try:
+        event: Any = json.loads(stdout)
+    except ValueError:
+        return {}
+    if not isinstance(event, dict):
+        return {}
+    result = cast(dict[str, Any], event)
+    return result if result.get("type") == "result" else {}
+
+
+def _decode(stdout: str, stderr: str, exit_code: int, session_id: str, emit: Emit) -> AgentReply:
+    result = _final_result(stdout)
+    for denial in cast(list[dict[str, Any]], result.get("permission_denials") or []):
+        emit(
+            "permission_denied",
+            {"tool_name": denial.get("tool_name"), "tool_input": denial.get("tool_input")},
+        )
+    raw = result.get("result")
+    text: str | None = raw if isinstance(raw, str) else None
+    if exit_code or result.get("is_error") or text is None:
+        raise BackendError(
+            f"claude turn failed (exit {exit_code}): {text or stderr.strip() or 'no result'}",
+            stdout=stdout,
+            stderr=stderr,
+            exit_code=exit_code,
+            raw_text=text,
+            session_id=session_id,
+        )
+    return AgentReply(text, stdout, stderr, session_id, exit_code)

@@ -1,5 +1,11 @@
 # Lessons
 
+- A "read-only" Bash allowlist was not read-only: Claude Code matches command prefixes, so
+  `git log --output=<file>` wrote files and `git grep --open-files-in-pager=<cmd>` ran
+  commands while every rule said read-only. Probe a security property from inside the agent,
+  with an attack-shaped command, before relying on it.
+- `! <command>` inside a Claude Code session has no TTY, so `sudo` cannot ask for a password
+  and nothing happens. Ask for it to be run in a real terminal instead.
 - `Import "orchlet" could not be resolved` from the Pyright CLI although `.venv` is
   correct: the CLI resolves imports through `python3` on `PATH`, not through the
   interpreter that launched it. Activate the venv first, or pass `--pythonpath`.

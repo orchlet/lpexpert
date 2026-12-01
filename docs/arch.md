@@ -36,18 +36,35 @@ Android GKI kernels built from the configured ACK branches are affected.
 | Configuration | Config file for everything user-tunable |
 | Logging | Rich console output |
 
-- Orchlet orchestrates the agents. The agent is Claude for now.
+- Orchlet orchestrates the agents, through lpexpert's own Claude backend.
 - Large data is stored in a database, not in files.
+
+## Decisions
+
+### Claude backend
+
+`ClaudeBackend` lives in lpexpert and drives the local Claude Code CLI headlessly. The CLI
+runs the agent loop and provides the tools; lpexpert owns orchestration, configuration, and
+results.
+
+The agent's working directory is its whole world. The Claude Code sandbox is part of the
+backend, not an option to remember: Bash runs only the configured git commands, writes
+nothing outside the working directory, has no network, and neither Bash nor the file tools
+read outside the working directories. Worktrees and whatever else an agent needs are placed
+under its working directory.
+
+Every agent task gets a timeout, because the CLI retries silently while the API is
+unreachable.
+
+### Configuration
+
+One TOML file, `lpexpert.toml`. Unknown keys and wrong types are errors at load time. Each
+block adds its table when it is implemented.
 
 ## Open questions
 
 Answer these before implementing the matching block:
 
-- **Claude backend.** Orchlet ships only `CodexBackend` and `CommandBackend`. Claude needs
-  an `AgentBackend` subclass or the Claude CLI behind `CommandBackend`; decide where it
-  lives.
-- **Configuration.** File format, and the configurable items (branches, kernel checkout
-  location, concurrency, ...).
 - **Results.** Verdict schema, the evidence an agent must cite, database engine, and how
   uncertainty is expressed.
 - **CVE source.** Which lore endpoint to read, and how to resume incrementally.

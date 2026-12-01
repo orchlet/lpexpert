@@ -30,6 +30,7 @@ repos:
           - pyright==1.1.414
           # Keep analysis dependencies aligned with pyproject.toml.
           - orchlet @ file:///home/ray/agentflow-playground/orchlet
+          - pydantic>=2.10,<3
           - rich>=13.9,<16
         pass_filenames: false
         always_run: true

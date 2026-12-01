@@ -2,6 +2,87 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Claude backend
+
+`lpexpert.claude.ClaudeBackend` is an orchlet `AgentBackend` that drives the local Claude
+Code CLI in print mode (`claude -p`). The CLI supplies the agent loop and its built-in
+tools, and lpexpert takes no Python dependency for it: the Agent SDK would pull in `mcp`,
+and the native CLI is what the user's settings and login already target.
+
+Process handling stays with orchlet. Each turn wraps a `CommandBackend` (prompt on stdin,
+output on stdout), which keeps cancellation, the process-group kill, and the attempt
+artifacts (`stdout.log`, `launch.json`, ...) in one place.
+
+### Command line
+
+| Flags | Why |
+| --- | --- |
+| `-p --output-format json` | One result object on stdout. `stream-json` was rejected: it interleaves hundreds of `thinking_tokens` frames per turn. |
+| `--session-id <uuid4>` or `--resume <id>` | The backend picks the ID, so a killed process leaves a traceable session. `FixedSession` resumes one, every other attempt starts fresh. |
+| `--permission-prompts none --permission-mode <mode>` | Nothing can wait for a person. |
+| `--setting-sources user` | The user's settings (login, model) and nothing from the working directory. |
+| `--strict-mcp-config` | No MCP servers. |
+| `--tools`, `--allowedTools` | The agent's tool surface. |
+| `--settings <sandbox>` | Confinement, see below. |
+| `extra_args` | Go right after `-p`: `--tools` and `--allowedTools` are variadic and would swallow a positional argument placed after them. |
+
+### Sandbox
+
+The Bash allowlist alone is not confinement. Claude Code matches command prefixes and
+cannot see options: with `Bash(git log:*)` allowed, `git log --output=<file>` writes a file
+anywhere and `git grep --open-files-in-pager=<cmd>` runs a command. Both were reproduced
+before the sandbox was enabled, which is also why `git grep` is not in the default
+allowlist.
+
+The backend therefore passes `sandbox.enabled` together with
+`permissions.blockReadsOutsideWorkingDirectories`, and builds only after
+`claude sandbox status` reports the sandbox effective: the CLI accepts these settings even
+where it cannot honour them.
+
+Verified with CLI 2.1.332 and bubblewrap 0.9.0:
+
+| Probe run by the agent | Outcome |
+| --- | --- |
+| `git log --output=<file>` in `/tmp` or the home directory | `Read-only file system` |
+| `git log --output=<file>` in the working directory | Written |
+| `curl https://lore.kernel.org/` (allowlisted for the probe) | `deny network-outbound` |
+| `head /etc/hostname` (allowlisted for the probe) | Denied |
+| Read and Glob outside the working directory | Denied |
+
+What remains is the working directory itself, which stays writable.
+
+On Linux the sandbox needs `bubblewrap` and `socat`. Ubuntu 24.04 additionally needs an
+AppArmor profile that grants `bwrap` user namespaces; its other container tools ship with
+the same template.
+
+### Results and failures
+
+- The task's text is the CLI's `result` field, handed to orchlet's codec unchanged.
+- A turn failed when the exit code is nonzero, `is_error` is set, or stdout holds no result
+  object. `subtype` stays `"success"` on API errors and must not decide anything.
+  `BackendError` carries stdout, stderr, the exit code, the session ID, and the CLI's error
+  text.
+- Denied tool calls become `permission_denied` runtime events carrying the tool name and
+  input.
+- Set a `timeout` on every agent task. While the API is unreachable the CLI retries
+  silently, with nothing on stdout or stderr.
+- Claude Code keeps each session under its own project directory, subject to its
+  `cleanupPeriodDays`.
+
+### `[claude]` settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `model` | unset | Passed as `--model`; the CLI default otherwise |
+| `tools` | `Read`, `Grep`, `Glob`, `Bash` | Built-in tools the agent gets |
+| `permission_mode` | `dontAsk` | Claude Code permission mode |
+| `allowed_tools` | read-only git commands | Claude Code allow rules |
+| `sandbox` | `true` | Confinement above, including the startup check |
+| `extra_args` | empty | Verbatim CLI arguments |
+
+Settings are pydantic models with unknown keys forbidden, so a misspelled key fails where
+the settings are built rather than being ignored.
+
 ## Project setup
 
 - Python 3.14 or newer. The virtual environment lives in `.venv` and the package is
