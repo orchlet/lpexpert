@@ -1,5 +1,11 @@
 # lpexpert configuration. The values here are the defaults; `model` is left out because it has none.
 
+# Where the database, the lore mirror, and the ACK trees live; relative to this file.
+data_dir = "data"
+
+[lore]
+url = "https://lore.kernel.org/linux-cve-announce/0"
+
 [claude]
 # model = "opus"
 tools = ["Read", "Grep", "Glob", "Bash"]

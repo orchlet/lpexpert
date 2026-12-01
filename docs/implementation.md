@@ -2,6 +2,36 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## CVE source
+
+`lpexpert.lore` mirrors the list and turns its messages into CVE records.
+
+- **Endpoint.** `https://lore.kernel.org/linux-cve-announce/0` is the archive's git epoch.
+  It is the only interface that is both complete and incremental: the Atom feed stops at
+  25 entries and does not page; pages, raw messages, and search feeds sit behind a bot
+  check; the IMAP port is closed. The mirror is a bare clone, and a sync is one fetch.
+- **Layout.** The history is linear and every commit adds one file, `m`, that holds one
+  message. New announcements are the commits after the head recorded in the `sync` table.
+  One `git cat-file --batch` reads them; loading all 20,000 takes about ten seconds. A
+  recorded head that is no longer an ancestor means the archive was rewritten, and
+  everything is loaded again.
+- **Parsing.** The `email` module handles CRLF line endings and quoted-printable bodies.
+  Subjects match `CVE-YYYY-NNNN: <title>` or `REJECTED: CVE-YYYY-NNNN: <title>`; anything
+  else, such as the list's test messages, is ignored. Sections are found by their
+  underlined headings. Version lines come in three shapes: `Issue introduced in X with
+  commit A and fixed in Y with commit B`, `Fixed in Y with commit B`, and `Issue introduced
+  in X with commit A`. Announcements from 2024 abbreviate commits to 11 or 12 hex digits,
+  so the parser keeps them as written and git resolves them later. A `Severity` section,
+  when present, stays part of the description.
+- **Network.** From this machine lore serves git at about 13 KB/s directly and about
+  2.5 MB/s through the local proxy. git reads the proxy from `http.proxy` or `HTTPS_PROXY`
+  as usual.
+- `tests/fixtures` holds six real announcements, one per format, and drives the parser
+  tests.
+
+`data_dir` (default `data`) is resolved relative to the config file and holds the mirror
+in `lore/`.
+
 ## Storage
 
 `lpexpert.store` owns the SQLite file, `<data_dir>/lpexpert.db`, and the records kept in

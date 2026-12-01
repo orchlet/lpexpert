@@ -2,18 +2,24 @@
 
 import tomllib
 from os import PathLike
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
 from .claude import ClaudeSettings
+from .lore import LoreSettings
 
 
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
+    data_dir: Path = Path("data")
     claude: ClaudeSettings = ClaudeSettings()
+    lore: LoreSettings = LoreSettings()
 
 
 def load_config(path: str | PathLike[str]) -> Config:
+    """Parse ``path``; relative paths in it are relative to the file's directory."""
     with open(path, "rb") as stream:
-        return Config.model_validate(tomllib.load(stream))
+        config = Config.model_validate(tomllib.load(stream))
+    return config.model_copy(update={"data_dir": Path(path).resolve().parent / config.data_dir})

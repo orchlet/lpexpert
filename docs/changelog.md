@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-01
 
+- Load CVE announcements from a mirror of the lore archive; only new commits are read.
 - Store CVE records, verdicts, and LPE assessments in one SQLite database.
 - The Claude backend's sandbox check no longer waits for the caller's stdin.
 - Load `lpexpert.toml` into validated settings; the shipped file records the defaults.

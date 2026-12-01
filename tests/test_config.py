@@ -9,17 +9,23 @@ from lpexpert.config import Config, load_config
 
 
 class LoadConfigTests(unittest.TestCase):
-    def load(self, text: str) -> Config:
+    def load(self, text: str) -> tuple[Config, Path]:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "lpexpert.toml"
+            path = Path(directory) / "nested" / "lpexpert.toml"
+            path.parent.mkdir()
             path.write_text(text)
-            return load_config(path)
+            return load_config(path), path.parent
 
     def test_an_empty_file_gives_the_defaults(self):
-        self.assertEqual(self.load(""), Config())
+        config, root = self.load("")
+        self.assertEqual(config, Config(data_dir=root / "data"))
+
+    def test_relative_paths_are_resolved_against_the_config_file(self):
+        config, root = self.load('data_dir = "elsewhere"\n')
+        self.assertEqual(config.data_dir, root / "elsewhere")
 
     def test_file_values_override_the_defaults(self):
-        config = self.load(
+        config, _ = self.load(
             "[claude]\n"
             'model = "opus"\n'
             'permission_mode = "plan"\n'
@@ -42,7 +48,7 @@ class LoadConfigTests(unittest.TestCase):
 
     def test_the_shipped_file_records_the_defaults(self):
         shipped = Path(__file__).parent.parent / "lpexpert.toml"
-        self.assertEqual(load_config(shipped), Config())
+        self.assertEqual(load_config(shipped), Config(data_dir=shipped.parent / "data"))
 
     def test_mistakes_are_rejected_when_loading(self):
         for text in (
