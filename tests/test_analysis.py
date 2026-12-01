@@ -224,8 +224,14 @@ class InheritTests(HistoryCase):
                 cve("2", (LATER,), ("Makefile",)),
                 cve("3", (LATER,), ("a.c",)),
                 cve("4", (LATER,), ("a.c",)),
+                cve("5", (LATER,), ("a.c",)),
             ]
         )
+
+    def decided(self, number: str) -> tuple[Status, str, str | None]:
+        verdict = self.store.verdict(f"CVE-2026-{number}", "b2")
+        assert verdict is not None, f"CVE-2026-{number} on b2"
+        return verdict.triage.status, verdict.decided_by, verdict.session_id
 
     def verdict_on_b1(self, number: str, evidence: list[Evidence]) -> None:
         record = self.store.announcement(f"CVE-2026-{number}")
@@ -256,6 +262,7 @@ class InheritTests(HistoryCase):
         self.verdict_on_b1("2", EVIDENCE + BUILT)
         self.verdict_on_b1("3", [Evidence("commit", "abc", "the fix is not here"), *BUILT])
         self.verdict_on_b1("4", EVIDENCE + [Evidence("config", "CONFIG_D", "y")])
+        self.verdict_on_b1("5", [Evidence("commit", "e" * 40, "the fix is not here"), *BUILT])
         self.assertEqual(self.ids(prepare(self.trees, "b2", self.store)), ["2", "3", "4"])
         verdict = self.store.verdict("CVE-2026-1", "b2")
         assert verdict is not None
@@ -266,6 +273,7 @@ class InheritTests(HistoryCase):
         lpe = self.store.lpe("CVE-2026-1", "b2")
         assert lpe is not None
         self.assertEqual((lpe.findings.potential, lpe.session_id), ("high", "session"))
+        self.assertEqual(self.decided("5"), ("affected", "agent on b1", "session"))
         for number in "234":
             with self.subTest(cve=number):
                 self.assertIsNone(self.store.verdict(f"CVE-2026-{number}", "b2"))

@@ -300,8 +300,9 @@ def _inherited(
     """A verdict an agent made on another branch, as it holds for this one, or None.
 
     It holds when every affected file has the same content in both branches and every
-    configuration symbol the verdict cites has the same value, and the verdict rests on
-    nothing else: the same code under the same configuration is affected the same way.
+    configuration symbol the verdict cites has the same value in both. The verdict has to
+    rest on that alone, and on commits the announcement lists, which the history treats
+    alike on every branch. A verdict that reasons about any other commit is made anew.
     """
     for donor in others:
         record = store.verdict(cve.id, donor)
@@ -312,7 +313,7 @@ def _inherited(
         mine, theirs = trees.config(branch.name), trees.config(donor)
         same_blobs = trees.blobs(donor)
         if (
-            all(item.kind in ("code", "config") for item in evidence)
+            all(_portable(item, cve) for item in evidence)
             and all(match and mine.get(match[0]) == theirs.get(match[0]) for match in symbols)
             and all(branch.blobs.get(path) == same_blobs.get(path) for path in cve.files)
         ):
@@ -321,6 +322,15 @@ def _inherited(
                 replace(lpe, branch=branch.name) if lpe is not None else None
             )
     return None
+
+
+def _portable(item: Evidence, cve: Announcement) -> bool:
+    """Whether an item of evidence says the same on every branch."""
+    if item.kind != "commit":
+        return item.kind in ("code", "config")
+    return any(
+        item.ref.startswith(commit) or commit.startswith(item.ref) for commit in commits(cve)
+    )
 
 
 def _cve(cve: Announcement) -> str:

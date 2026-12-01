@@ -71,8 +71,10 @@ unless a fix has landed.
 The android16 branches are snapshots of one kernel, so most CVEs have the same code on each.
 A verdict an agent made on one branch is written for another when every affected file has
 the same blob on both and every configuration symbol the verdict cites has the same value in
-both GKI configurations, and the verdict cites no commit. The same code under the same
-configuration is affected the same way. The verdict records `agent on <branch>` and keeps
+both GKI configurations. The verdict has to rest on that alone, and on commits the
+announcement lists, which the history treats alike on every branch; an agent often cites
+the absent fix commit. A verdict that reasons about any other commit is made anew. The
+same code under the same configuration is affected the same way. The verdict records `agent on <branch>` and keeps
 the session of the agent that made it; its LPE assessment comes along.
 
 The configuration matters: `CONFIG_TLS` is a module in android16-6.12-2025-12 and absent from

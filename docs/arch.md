@@ -105,7 +105,7 @@ build it.
 Branches of one kernel, such as the android16 snapshots, share most of their code. A verdict
 an agent made on one branch holds for another when every affected file has the same content
 and every configuration value the verdict cites is the same, and the verdict rests on nothing
-else. The other branch gets that verdict, and its LPE assessment, without an agent.
+else except commits the announcement lists. The other branch gets that verdict, and its LPE assessment, without an agent.
 
 The agent gets the CVE record, which affected files are in the tree, and what the history
 already knows about the listed commits. It is asked to settle the verdict in as few steps as
