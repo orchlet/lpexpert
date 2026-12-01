@@ -457,8 +457,8 @@ Settle three things in the order below and stop at the first that settles the po
 Rate the potential of the bug on this kernel:
 - high: an untrusted app can reach it and it gives a controllable corruption of kernel memory or an equivalent primitive.
 - medium: reachable from an app, but with a primitive that needs work (a hard race, a limited write, a leak that only helps another bug) or with preconditions that not every device meets.
-- low: exploitable in principle, but only with access an app does not have by default (a device node, a capability, a module that is not loaded).
-- none: no way to cross a privilege boundary locally (a leak of nothing sensitive, a denial of service only, reachable by privileged code only).
+- low: an app cannot reach it, but a local attacker with more access (a device node, a group, a capability, a module that is loaded) could cross a privilege boundary with it.
+- none: no local attacker short of root gains anything from it whatever their access: it leaks nothing sensitive, it can only crash the kernel, or no attacker's request reaches it.
 - unknown: the tree does not settle what decides it.
 
 Ground every claim in this tree; do not rate from the title alone. That an app cannot reach the bug, or that the bug is not exploitable, is a fine answer. So is saying that an app can. Avoid `git log`: the tree and the configuration answer these questions.

@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-01
 
+- Tell low and none apart by what a local attacker with more access than an app would gain;
+  the two definitions overlapped, and one CVE was rated either way between runs.
 - Quote the GKI configuration in the agent prompts: an agent looks a symbol up instead of
   reading the file, and nothing is built in a worktree.
 - Report one line per CVE with a column per branch, which shows its LPE potential or why the

@@ -46,3 +46,6 @@
   it: the same prompt thought for nine minutes at `xhigh` and three at `medium`, and reached
   a shallower conclusion. Measure a prompt at the effort that will be in force, and name the
   effort with every cost figure.
+- Two definitions that both fit make a rating wander between runs. "Reachable by privileged
+  code only" sat under none while "only with access an app lacks" sat under low, so one CVE
+  came out either way; separate ratings by one question at a time.

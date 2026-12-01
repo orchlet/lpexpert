@@ -98,7 +98,8 @@ to cite a `config` item, and an answer without one is refused.
   reachability from an untrusted app, the primitive the bug gives, and the mitigations in the
   tree, and rates the LPE potential high, medium, low, none, or unknown. An app that cannot
   reach the bug makes the rest moot, so that is the first question and the steps stop at the
-  first that settles the rating.
+  first that settles the rating. Low and none are told apart by what a local attacker with
+  more access than an app would gain, not by who can reach the bug.
 - Both prompts carry what the agent would otherwise read for: the affected files that are in
   the tree, what the history knows about the listed commits, and the whole GKI configuration,
   21 KB. Nothing is built in a worktree, and the prompt says so.
@@ -135,6 +136,12 @@ The effort is the other lever, and lpexpert leaves it to the CLI: `[claude] extr
 ["--effort", "medium"]` made one assessment take 3 minutes and 11,500 output tokens instead
 of 9.5 minutes and 45,000, and rate it low where `xhigh` rated none, having stopped before
 the SELinux class that decides whether an app may open the socket.
+
+At one effort the reasoning holds from run to run while the rating of a borderline CVE may
+not: CVE-2026-100015 was rated none four times and low twice, each time because the race
+leaks only zeroed headroom and SELinux decides who reaches it. Read the summary of a low or
+unknown rating before acting on its label.
+
 ### Flow
 
 orchlet runs one flow per invocation. It walks the configured branches in order, calls
