@@ -178,3 +178,8 @@
   round on it holds the last round's exploit, and the first real cut in a second round ran
   that one for a report nobody had asked for. For anything that happens in every round, ask
   what it meets in the second.
+- Say what a test bed gives away before an agent finds it. Every run restored one snapshot, so
+  KASLR's slide never changed, and the kernel log of a report printed addresses: the second
+  real reflection put the two together and proposed an exploit with the slide written into it.
+  An oracle that looks for a secret cannot see where the exploit's knowledge came from; the
+  rule and the agent that judges have to.

@@ -144,6 +144,15 @@ image on the kernel of a GKI release, in QEMU.
   it learns by printing it in a run. It says to work one step at a time, from what an app can
   reach to the secrets. The evaluator judges whether the exploit starts there and gets
   everything itself, and whether it is the agent's own work.
+- **What the test bed gives away.** Every run starts from one snapshot, so the kernel sits at
+  the same addresses in every run, and the report of a run shows the kernel log, where an oops
+  prints the addresses in its registers: an app on a device has neither. The reflection of the
+  second real round saw it and proposed to read the slide from an oops and write it into the
+  exploit. The three prompts now say that an address taken from a report is no way past KASLR
+  and no success: the exploit agent may end its work with one to show what the exploit does
+  once it has an address, with `WORK.md` saying which addresses came from a report; the
+  evaluator says how far the exploit gets without it; the reflection is to look for where an
+  app would get an address.
 - **The web.** The three agents get the CLI's `WebSearch` and `WebFetch`, which the CLI refuses
   in the mode that never asks unless a rule lets them through. The prompt forbids copying an
   exploit for the CVE that someone else wrote, and asks the account to name what it read. The

@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-02
 
+- Say in the three prompts what the test bed gives away and that it does not count. Every run
+  starts from one snapshot, so the kernel is at the same addresses in every run, and a run's
+  report shows the kernel log with the addresses of an oops; the reflection of the second real
+  round proposed to take the slide of KASLR from there. An exploit with such an address has
+  not got past KASLR by anything an app has and is no success; it may end its work with one
+  to show what it does once it has an address, and the evaluator says how far it gets without.
 - Tell the exploit agent to search the web early for how bugs like its own were exploited and
   how an app gets a kernel address past KASLR. The first two real rounds had the tools for it
   and never searched, and both ended with no kernel address.
