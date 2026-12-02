@@ -2,6 +2,69 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Device and exploit
+
+Plan of 2026-12-02, written before the code. What is measured here comes from the research
+that preceded it; the numbers of the code follow once it runs.
+
+### Materials
+
+- **Cuttlefish image.** One build of `aosp_cf_arm64_only_phone-userdebug` on ci.android.com:
+  `aosp_cf_arm64_only_phone-img-<bid>.zip` with `boot.img`, `init_boot.img`, `vendor_boot.img`,
+  `super.img`, `userdata.img`, and the `vbmeta` images, and `cvd-host_package-x86_64.tar.gz`
+  with the tools that unpack them. Android 17 is build 17087704 of
+  `aosp-android-latest-release`, for KMI android17-6.18. Android 16 is build 15581820 of the
+  same branch, for KMI android16-5, which is the 2025-09 branch; the 2025-12 and 2026-09
+  branches are KMI android16-6 and need an image of that KMI.
+- **GKI release.** The artifacts of build `kernel_bid` of target `kernel_aarch64`: `boot.img`
+  with the kernel, `system_dlkm.img` with its modules, `System.map`, `vmlinux`, and the
+  configuration. The viewer page of an artifact embeds a signed storage URL that lasts a day.
+- **SDK.** build-tools and a platform from `dl.google.com/android/repository`, for the runner
+  APK: `aapt2`, `d8`, `zipalign`, `apksigner`, and `android.jar`. The JDK on the host compiles
+  the Java and `aarch64-linux-gnu-gcc` the exploit.
+
+### Device
+
+- **Splice.** A disk with the partitions Cuttlefish names: the `boot.img` of the GKI release,
+  the `init_boot`, `vendor_boot`, `vbmeta`, and `userdata` images of the Cuttlefish build, a
+  `super` image whose `system_dlkm` is the release's, and empty `misc`, `metadata`, and `frp`
+  partitions.
+- **QEMU.** Upstream QEMU 11.1.4 from a clone, TCG, 4 GB of memory, 8 vCPUs, `virt` machine.
+  The kernel boots directly from the `Image` in the release's `boot.img`, with the vendor
+  ramdisk fragment and the `init_boot` ramdisk as the initrd. virtio-console ports carry the
+  kernel log and logcat to files, and the sensors HAL talks to a host program over two more.
+  A vhost-vsock device and a kernel parameter that names the OpenThread node keep two HALs
+  from crashing. adb reaches the guest through slirp on a host port.
+- **First boot and snapshot.** The first boot takes about 5 minutes under TCG and ends with
+  the network and adb configured over the serial console; then the VM state is saved with
+  `savevm`. Every later run starts from the snapshot and has adb after 8 seconds. A snapshot
+  is 3 GB, so a few are kept and the rest rebuilt when they are needed again.
+- **Fidelity.** The kernel is the official one, byte for byte, and the modules in
+  `system_dlkm` are the release's. The vendor side is Cuttlefish's for the same Android
+  version and KMI.
+
+### Exploit
+
+- **Runner APK.** An app with no permissions whose only code starts the exploit, shipped as
+  the app's native library, so that it runs as an app process: the `untrusted_app` SELinux
+  domain, the app's groups, and its seccomp filter. The exploit's output goes to logcat. The
+  APK is built from a template for every attempt: the binary in, `zipalign`, `apksigner` with
+  a generated key.
+- **Oracle.** Before a run the harness writes a random token into a file in the app's own
+  directory that belongs to root and that the app's domain may read; an exploit that prints
+  the token had uid 0. A second token sits in a file that only a process outside the app's
+  SELinux domain may read, and proves the escape from SELinux. Neither token is in the prompt,
+  and the harness, not the agent, reads the device to decide.
+- **Agent loop.** One agent per CVE and branch, in a fresh session, with the kernel source at
+  the last affected release, `System.map`, the configuration, and the LPE assessment. It
+  writes `exploit.c` and runs a script in its working directory, the one command besides git
+  that it may run. The script hands the source to the harness through a file in the working
+  directory and waits; the harness compiles the source, restores the device, installs and
+  starts the runner, and returns the output, the exit status, and the end of the kernel log.
+- **Results.** An `exploit` table holds, by CVE, branch, and release, whether a run proved
+  uid 0 and whether one escaped SELinux, how many runs it took, and where the source is. The
+  report shows it next to the LPE potential.
+
 ## Release history
 
 Planned on 2026-12-02, before the code. The numbers are from the full CVE list on the same

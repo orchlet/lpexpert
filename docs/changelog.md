@@ -23,6 +23,9 @@ Newest first.
 - Probe the agent sandbox again now that the host has passwordless sudo: `sudo` is refused
   however it is reached, a file outside the working directory is not there to be read, and a
   write to one does not reach the host.
+- Plan the device and the exploit stage: what is spliced from which public build, how the
+  guest is booted and snapshotted, how an exploit runs as an app, and how the harness decides
+  whether it proved privilege.
 
 ## 2026-12-01
 
