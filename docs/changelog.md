@@ -6,6 +6,11 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Take up where a stopped run left a CVE: a round that had its last word is not made again,
+  its exploit and documents are put back into the worktree from the materials, and the CVE
+  goes on from the first step that is missing; a round that was cut short is started again,
+  and the start counts against `attempts`, so that a run that keeps stopping cannot get
+  past the limit. A CVE that fails before any round is kept gets its `INDEX.md` too.
 - Start a step again from scratch when its agent fails: when an agent's CLI exits on an
   error the step begins again in a new session, with the worktree put back to where the step
   began (the exploit as the round before left it, and no half-written document), at most
