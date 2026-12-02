@@ -100,12 +100,14 @@ def _run(*command: str | PathLike[str], cwd: PathLike[str] | None = None) -> Non
         raise RuntimeError(f"{command[0]} failed: {result.stderr.strip()[:2000]}")
 
 
-def unpack(archive: Path, directory: Path) -> None:
-    """Unpack an SDK archive into ``directory``: without its single top folder, and with the
-    executable bits its files carry in the archive."""
+def unpack(archive: Path, directory: Path, inside: tuple[str, ...] = ()) -> None:
+    """Unpack a zip archive of Google's repository into ``directory``, with the executable
+    bits its files carry in the archive. Without ``inside``, everything but the archive's
+    single top folder; with it, only what lies under that leading path, without it."""
     with zipfile.ZipFile(archive) as zipped:
         for member in zipped.infolist():
-            parts = Path(member.filename).parts[1:]
+            parts = Path(member.filename).parts
+            parts = parts[len(inside) :] if inside else parts[1:]
             if member.is_dir() or not parts:
                 continue
             target = directory.joinpath(*parts)

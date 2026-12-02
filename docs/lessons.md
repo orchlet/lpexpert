@@ -83,3 +83,7 @@
 - `session=None` handed to orchlet is not "no session": an agent definition then fails with
   "requires a session policy". The default is `FreshSession()`, and a later turn passes
   `FixedSession(id)`.
+- Run a hello world through the whole path before building the rest of it. The first exploit,
+  a static glibc binary, died at once as an app: the seccomp filter of an app kills it at the
+  `rseq` its start calls for. A probe that printed each syscall before making it named the
+  one in a single run.

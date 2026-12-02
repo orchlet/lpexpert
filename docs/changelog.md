@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Link the exploit with bionic through the Android NDK, fetched and checked like the SDK:
+  a binary linked with glibc dies at once as an app, at the `rseq` its start calls for.
 - Probe the sandbox for the agent that has the file tools: a bare `Write` rule let it write
   on the host, so the rule names the working directory; an assignment in front of a command
   takes it out of the allowlist; `.git` can be neither written nor redirected to a fake git

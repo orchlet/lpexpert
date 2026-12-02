@@ -21,9 +21,14 @@ that preceded it; the numbers of the code follow once it runs.
   configuration. The viewer page of an artifact embeds a signed storage URL that lasts a day.
 - **SDK.** build-tools and a platform from `dl.google.com/android/repository`, for the runner
   APK: `aapt2`, `d8`, `zipalign`, `apksigner`, and `android.jar`. The JDK on the host compiles
-  the Java and `aarch64-linux-gnu-gcc` the exploit (`libc6-dev-arm64-cross` is needed with
-  it). `lpexpert.runner.Runner` fetches the two archives, checks their SHA-1, and builds the
-  template and the key once; packaging an exploit then takes 0.3 seconds.
+  the Java. `lpexpert.runner.Runner` fetches the two archives, checks their SHA-1, and builds
+  the template and the key once; packaging an exploit then takes 0.3 seconds.
+- **NDK.** `android-ndk-r30-linux.zip` from the same repository, checked the same way.
+  `lpexpert.toolchain.Toolchain` keeps only its LLVM toolchain, 2 GB, under
+  `<data_dir>/toolchain/` and links every exploit with
+  `aarch64-linux-android34-clang -static`: one aarch64 executable with bionic in it. A binary
+  linked with glibc does not live long as an app: the seccomp filter of an app kills it at
+  the `rseq` call glibc makes at its start. The first test binary ended with `exit 159`.
 
 ### Device
 
@@ -62,7 +67,8 @@ that preceded it; the numbers of the code follow once it runs.
   `lpx/System.map` and `lpx/gki.config` fetched from the release's build, and the LPE
   assessment in the prompt. The conversation goes in turns. The agent writes C files under
   `exploit/` and ends a turn with `{"run": true}`; lpexpert then compiles every `.c` file
-  there into one static aarch64 executable, has the device run it, and resumes the session
+  there into one static aarch64 executable linked with bionic, has the device run it, and
+  resumes the session
   with what the exploit printed, how it ended, and the end of the kernel log. The agent goes
   on in the same conversation, with its files where it left them, until it ends a turn with
   its last word (`run: false` with an outcome, a summary, and a blocker) or its time is up.
