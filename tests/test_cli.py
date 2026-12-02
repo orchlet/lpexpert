@@ -11,6 +11,7 @@ from lpexpert.store import (
     AFFECTED,
     Announcement,
     Evidence,
+    Exploit,
     LpeFindings,
     Judgment,
     LpeRecord,
@@ -163,6 +164,32 @@ class CliTests(unittest.TestCase):
         self.assertIn("CVE-2026-1", text)
         self.assertNotIn("CVE-2026-2", text)
         self.assertIn("1 more; raise --limit to see them", text)
+
+    def test_the_outcome_of_an_exploit_shows_next_to_the_lpe_potential(self):
+        self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)
+        self.assessment("CVE-2026-1", "b1", "high")
+        self.store.save_exploit(
+            Exploit(
+                "CVE-2026-1",
+                "b1",
+                "r3",
+                "root",
+                4,
+                "It gets uid 0.",
+                "CVE-2026-1/b1/exploit",
+                "session-3",
+                "t",
+            )
+        )
+        text = output("-c", self.config, "report")
+        self.assertIn("high ≤ r3, exploit root", self.line_of(text, "CVE-2026-1"))
+        self.assertEqual(
+            json.loads(output("-c", self.config, "report", "--json"))[0]["outcome"], "root"
+        )
+        text = output("-c", self.config, "show", "CVE-2026-1")
+        self.assertIn("  Exploit: root after 4 runs, tried on r3: It gets uid 0.", text)
+        self.assertIn("  Source: CVE-2026-1/b1/exploit", text)
+        self.assertNotIn("Exploit:", text.split("\nb2\n")[1])
 
     def test_show_prints_each_verdict_with_its_grounds_and_assessment(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)

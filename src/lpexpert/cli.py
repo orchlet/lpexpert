@@ -92,6 +92,8 @@ def _cell(store: Store, cve_id: str, branch: str, row: ReportRow | None) -> Text
         mark = row.potential or UNASSESSED
         if row.last_affected is not None:
             mark += f" ≤ {_release(row.last_affected)}"
+        if row.outcome is not None:
+            mark += f", exploit {row.outcome}"
         return Text(mark, style="bold" if mark in GRAVE else "")
     verdict = store.verdict(cve_id, branch)
     if verdict is None:
@@ -204,6 +206,15 @@ def show(store: Store, cve: str, branches: Sequence[str]) -> None:
                 console.print(f"  - {item.ref}: {item.note}", markup=False)
             if assessment.session_id:
                 console.print(f"  Session {assessment.session_id}", markup=False)
+        tried = store.exploits(name).get(cve)
+        if tried is not None:
+            console.print(
+                f"  Exploit: {tried.outcome} after {tried.runs} runs, tried on"
+                f" {tried.revision}: {tried.summary}",
+                markup=False,
+            )
+            if tried.source:
+                console.print(f"  Source: {tried.source}", markup=False)
 
 
 def parser() -> argparse.ArgumentParser:

@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-02
 
+- Show an exploit's outcome in `report`, next to the LPE potential, and in `show`.
 - Keep what became of an exploit for a CVE on a branch: the release it was tried on, the most
   a run proved, the runs it took, and where its source is.
 - Plan the rest before building it: judge whether a branch was ever affected and name its
