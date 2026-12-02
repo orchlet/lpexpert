@@ -6,6 +6,13 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Give the evaluators the exploit college, `<data_dir>/exp-college`: one markdown document to
+  a general, reusable way of exploiting ACK kernels, created when it does not exist. Every
+  agent gets a copy to read. An evaluator that believes a success writes an idea the college
+  does not hold under the round's notes and names it; lpexpert checks that every named
+  document is written, keeps an idea whose name is taken under the next free name, and puts
+  the documents into the college itself, so that no agent writes there. The ideas of an
+  exploit that did not succeed are not the college's.
 - Take up where a stopped run left a CVE: a round that had its last word is not made again,
   its exploit and documents are put back into the worktree from the materials, and the CVE
   goes on from the first step that is missing; a round that was cut short is started again,

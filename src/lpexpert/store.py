@@ -177,6 +177,8 @@ class Round:
     session_id: str | None
     evaluated: Evaluation | None
     verdict_note: str
+    # The idea documents the evaluator added to the exploit college, by their names there.
+    ideas: tuple[str, ...]
     reflected: Reflection | None
     reflection_note: str
 
@@ -287,6 +289,7 @@ CREATE TABLE IF NOT EXISTS exploit_round (
     session_id TEXT,
     evaluated TEXT,
     verdict_note TEXT NOT NULL,
+    ideas TEXT NOT NULL,
     reflected TEXT,
     reflection_note TEXT NOT NULL,
     PRIMARY KEY (cve_id, branch, round)
@@ -408,7 +411,7 @@ _EXPLOIT = (
 )
 _ROUND = (
     "cve_id, branch, round, starts, closed, claimed, proved, runs, word, session_id,"
-    " evaluated, verdict_note, reflected, reflection_note"
+    " evaluated, verdict_note, ideas, reflected, reflection_note"
 )
 
 
@@ -457,6 +460,7 @@ def _values(record: Round) -> tuple[object, ...]:
         record.session_id,
         record.evaluated,
         record.verdict_note,
+        _json(list(record.ideas)),
         record.reflected,
         record.reflection_note,
     )
@@ -476,6 +480,7 @@ def _round(row: tuple[object, ...]) -> Round:
         session,
         evaluated,
         verdict_note,
+        ideas,
         reflected,
         reflection_note,
     ) = row
@@ -492,6 +497,7 @@ def _round(row: tuple[object, ...]) -> Round:
         cast(str | None, session),
         cast(Evaluation | None, evaluated),
         cast(str, verdict_note),
+        tuple(cast(list[str], json.loads(cast(str, ideas)))),
         cast(Reflection | None, reflected),
         cast(str, reflection_note),
     )
@@ -784,11 +790,12 @@ class Store:
         with self._connect() as db:
             db.execute(
                 "INSERT INTO exploit_round (cve_id, branch, round, starts, closed, runs, word,"
-                " verdict_note, reflection_note) VALUES (?, ?, ?, 1, 0, 0, '', '', '') "
+                " verdict_note, ideas, reflection_note)"
+                " VALUES (?, ?, ?, 1, 0, 0, '', '', '[]', '') "
                 "ON CONFLICT(cve_id, branch, round) DO UPDATE SET starts = starts + 1,"
                 " closed = 0, claimed = NULL, proved = NULL, runs = 0, word = '',"
-                " session_id = NULL, evaluated = NULL, verdict_note = '', reflected = NULL,"
-                " reflection_note = ''",
+                " session_id = NULL, evaluated = NULL, verdict_note = '', ideas = '[]',"
+                " reflected = NULL, reflection_note = ''",
                 (cve_id, branch, number),
             )
             row = db.execute(
