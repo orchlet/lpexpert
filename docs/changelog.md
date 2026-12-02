@@ -6,6 +6,11 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Keep what every round left with the materials and gather it on one page:
+  `exploits/<CVE>/<branch>/round-N/` gets the exploit's files and the round's documents as
+  each step of the round ends, `exploit/` the files as the last round left them, and
+  `INDEX.md`, written by lpexpert, the status, a line per round with what the agent claimed
+  and what the device proved, and a link to every document.
 - Ask an agent for what it ended without: a last word that comes without its document gets
   the same session back with a message saying so, up to three times, and so does a message
   that is not the JSON object. An exploit agent whose time ran out without its last word
