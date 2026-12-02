@@ -263,10 +263,16 @@ def show(store: Store, cve: str, branches: Sequence[str]) -> None:
         tried = store.exploits(name).get(cve)
         if tried is not None:
             rounds = "round" if tried.rounds == 1 else "rounds"
+            proved = (
+                "nothing was run"
+                if not tried.runs
+                else f"at best a run proved {tried.outcome}"
+                if tried.outcome != "none"
+                else "no run proved a secret"
+            )
             console.print(
                 f"  Exploit on {tried.revision}: {tried.status} after {tried.rounds} {rounds}"
-                f" and {tried.runs} runs; at best a run proved {tried.outcome}."
-                f" {tried.summary}",
+                f" and {tried.runs} runs; {proved}. {tried.summary}",
                 markup=False,
             )
             for record in store.rounds(cve, name):

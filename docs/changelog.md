@@ -6,6 +6,9 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Count the time left after a cut, not before the turn that was cut: a reviewer gone on with
+  was told it had the time of the whole step left. `show` says what a run proved in words
+  that read for each outcome, and names the ideas added to the college.
 - Say in the notes what the exploit stage does as built: the attacker's position, the web,
   the college as every agent reads it and only lpexpert writes, what the sandbox probes
   found for the command of each role, and the lessons of the day.

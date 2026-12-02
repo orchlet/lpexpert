@@ -172,22 +172,21 @@ class CliTests(unittest.TestCase):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)
         self.assessment("CVE-2026-1", "b1", "high")
         materials = "/data/exploits/CVE-2026-1/b1"
-        self.store.save_exploit(
-            Exploit(
-                "CVE-2026-1",
-                "b1",
-                "r3",
-                "exploited",
-                2,
-                "root",
-                7,
-                "Run 4 printed the root secret.",
-                f"{materials}/exploit",
-                materials,
-                (),
-                "t",
-            )
+        record = Exploit(
+            "CVE-2026-1",
+            "b1",
+            "r3",
+            "exploited",
+            2,
+            "root",
+            7,
+            "Run 4 printed the root secret.",
+            f"{materials}/exploit",
+            materials,
+            ("cross-cache.md",),
+            "t",
         )
+        self.store.save_exploit(record)
         first = self.store.start_round("CVE-2026-1", "b1", 1)
         self.store.save_round(
             replace(
@@ -231,10 +230,19 @@ class CliTests(unittest.TestCase):
             "Round 2: the agent claimed root (started 2 times); a run proved root, in 4 runs;"
             " the evaluator believes the success: Run 4 printed the root secret.",
             f"Materials: {materials}",
+            "Ideas added to the exploit college: cross-cache.md",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, shown)
         self.assertNotIn("Exploit", shown.split(" b2 ")[1])
+        # What was proved is said in words that read right for each of the three outcomes.
+        self.store.save_exploit(replace(record, status="failed", outcome="none", runs=3, ideas=()))
+        shown = " ".join(output("-c", self.config, "show", "CVE-2026-1").split())
+        self.assertIn("failed after 2 rounds and 3 runs; no run proved a secret.", shown)
+        self.assertNotIn("Ideas added", shown)
+        self.store.save_exploit(replace(record, status="failed", runs=0))
+        shown = " ".join(output("-c", self.config, "show", "CVE-2026-1").split())
+        self.assertIn("failed after 2 rounds and 0 runs; nothing was run.", shown)
 
     def test_only_the_agents_that_work_on_an_exploit_may_search_the_web(self):
         config = load_config(self.config)
