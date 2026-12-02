@@ -20,6 +20,9 @@ branches = [
 
 [claude]
 # model = "opus"
+# The agents that triage and assess get these tools. The agents that work on an exploit also
+# get WebSearch and WebFetch, which need a rule in `allowed_tools` to be let through; to give
+# them to the agents that triage and assess too, add both tools here and two rules below.
 tools = ["Read", "Grep", "Glob", "Bash"]
 permission_mode = "dontAsk"
 allowed_tools = [

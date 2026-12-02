@@ -65,6 +65,23 @@ class ClaudeSettings(BaseModel):
     extra_args: tuple[str, ...] = ()
 
 
+# The CLI's own tools for the web. They are refused unless a rule lets them through.
+WEB = ("WebSearch", "WebFetch")
+
+
+def searching(settings: ClaudeSettings) -> ClaudeSettings:
+    """The settings of an agent that may also search the web and read what it finds."""
+    return settings.model_copy(
+        update={
+            "tools": (*settings.tools, *(tool for tool in WEB if tool not in settings.tools)),
+            "allowed_tools": (
+                *settings.allowed_tools,
+                *(tool for tool in WEB if tool not in settings.allowed_tools),
+            ),
+        }
+    )
+
+
 def writing(settings: ClaudeSettings, *directories: Path) -> ClaudeSettings:
     """The settings of an agent that also edits files, but only under ``directories``.
 

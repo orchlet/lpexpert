@@ -6,6 +6,12 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Let the agents of the exploit stage search the web: they get the CLI's `WebSearch` and
+  `WebFetch` with the rule that lets them through, since a person would read about the bug
+  and its subsystem before writing an exploit. The prompts forbid copying an exploit someone
+  else wrote, ask the account to name what it read, and have the evaluator judge whether the
+  exploit is the agent's own work. The agents that triage and assess keep no web tools;
+  `[claude] tools` and `allowed_tools` can give them any.
 - Give the evaluators the exploit college, `<data_dir>/exp-college`: one markdown document to
   a general, reusable way of exploiting ACK kernels, created when it does not exist. Every
   agent gets a copy to read. An evaluator that believes a success writes an idea the college

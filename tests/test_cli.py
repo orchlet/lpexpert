@@ -5,8 +5,11 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
+from lpexpert import cli
 from lpexpert.cli import main
+from lpexpert.config import load_config
 from lpexpert.store import (
     AFFECTED,
     Announcement,
@@ -232,6 +235,19 @@ class CliTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, shown)
         self.assertNotIn("Exploit", shown.split(" b2 ")[1])
+
+    def test_only_the_agents_that_work_on_an_exploit_may_search_the_web(self):
+        config = load_config(self.config)
+        worktree = self.root
+        # Before the first turn the backend asks the CLI whether the sandbox is effective.
+        with patch("lpexpert.claude.ClaudeBackend._require_sandbox"):
+            analysis = cli.backend(config)(worktree).settings
+            exploit = cli.backend(config, web=True)(worktree, worktree / "notes").settings
+        self.assertEqual(analysis.tools, ("Read", "Grep", "Glob", "Bash"))
+        self.assertEqual(
+            exploit.tools,
+            ("Read", "Grep", "Glob", "Bash", "Write", "Edit", "WebSearch", "WebFetch"),
+        )
 
     def test_show_prints_each_verdict_with_its_grounds_and_assessment(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)
