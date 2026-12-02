@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Ask for the next run the same way after a turn that was cut, when nothing has run yet:
+  "to run the exploit", not "again".
 - Cut a turn of the agent that does not end: in the first real exploit batch one turn ran
   for the whole hour of its attempt, thinking for 20 minutes at a stretch, and wrote nothing,
   and a retry ran a second hour from scratch. A turn now gets at most `turn` seconds (30);
