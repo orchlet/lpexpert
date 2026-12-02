@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Turn off the memory the CLI keeps for its agents: one directory for every worktree of the
+  kernel repository, so what an agent of one branch noted would have reached the agents of
+  every branch after it, those that judge the LPE potential included.
 - Say how to get the LPE assessment that a named CVE lacks: `lpexpert analyze --cve ID`.
 - Let orchlet fingerprint what the exploit flow is given: a device holds an emulator, a
   hub, and a lock, none of which can be pickled, which ended the first real exploit run

@@ -21,10 +21,13 @@ type PermissionMode = Literal[
 
 # Bash writes nothing outside the working directories and has no network. It does not stop a
 # command from writing inside them: `git log --output=<file>` does, and relies on nothing.
+# The CLI also keeps a memory of its own, one for all worktrees of a repository: what one
+# agent notes there, the next one starts from.
 SANDBOX = json.dumps(
     {
         "sandbox": {"enabled": True},
         "permissions": {"blockReadsOutsideWorkingDirectories": True},
+        "autoMemoryEnabled": False,
     }
 )
 

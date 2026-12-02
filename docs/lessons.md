@@ -120,3 +120,8 @@
   fake device, a bag of lists, went through orchlet's fingerprint of flow inputs; the real
   one holds a lock and could not be pickled, and the first real run died before its first
   attempt. Fingerprint a real object once in a test, and run the whole command once.
+- A backend adds context of its own, and some of it crosses sessions. The CLI keeps a memory
+  directory per repository, shared by every worktree, and loads it into each fresh session:
+  an agent that noted something about one CVE would have handed it to the agents of every
+  other. That a flag (`--bare`) turns it off was read as if it were in force. Put a marker
+  into everything a backend may load, and ask a fresh agent for it.

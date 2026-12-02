@@ -536,7 +536,7 @@ artifacts (`stdout.log`, `launch.json`, ...) in one place.
 | `--setting-sources user` | The user's settings (login, model) and nothing from the working directory. |
 | `--strict-mcp-config` | No MCP servers. |
 | `--tools`, `--allowedTools` | The agent's tool surface. |
-| `--settings <sandbox>` | Confinement, see below. |
+| `--settings <sandbox>` | Confinement and the agent's memory, see below. |
 | `--no-session-persistence` | Unless `transcripts` is on: the CLI would keep each session on disk. |
 | `extra_args` | Go right after `-p`: `--tools` and `--allowedTools` are variadic and would swallow a positional argument placed after them. |
 
@@ -599,6 +599,15 @@ ran the program it named. Inside, both layers refuse to touch `.git`.
 On Linux the sandbox needs `bubblewrap` and `socat`. Ubuntu 24.04 additionally needs an
 AppArmor profile that grants `bwrap` user namespaces; its other container tools ship with
 the same template.
+
+### Memory
+
+The CLI keeps a memory of its own for an agent, under `~/.claude/projects/<name>/memory`,
+where `<name>` is that of the repository's git directory and not of the worktree: one memory
+for every branch and every agent of lpexpert, loaded into each fresh session. The backend
+passes `autoMemoryEnabled: false` with the sandbox settings. Verified with CLI 2.1.332: with
+a codeword in that directory, a fresh agent read the file and answered with the codeword;
+with the setting, it answered that it remembered none.
 
 ### Results and failures
 
