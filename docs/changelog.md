@@ -6,6 +6,13 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Put the exploit agent in an attacker's position, in its prompt: it has what is known
+  beforehand (the source, the symbol table, the configuration, the web) and what it can learn
+  by running code on the device as an ordinary app, `untrusted_app`, with no permissions, no
+  capabilities, and no shell; and it is told to work one step at a time from what an app can
+  reach to the secrets. The evaluator judges whether the exploit starts there and gets
+  everything itself, the reflection whether the agent established what an app can reach or
+  only assumed it.
 - Put the kernel tree back after every CVE: the agent that writes has a shell, and the tree
   is shared by every CVE of a release, so what its commands did to the tree was left for the
   next CVE to read. The tree is checked out again, clean, after each one.
