@@ -159,17 +159,43 @@ preconditions, mitigations, and evidence.
 
 ### Exploit
 
-For each CVE whose LPE potential on a branch is one of the configured ones, a third agent
-writes an exploit for the last affected release and proves it on a device. The agent works
-in the branch's worktree at that release, with the kernel's symbol table and configuration,
-one CVE at a time. It never touches the device: it puts the exploit's C files in a directory
-and ends its turn with a request to run. The harness compiles them, runs the result on the
-device as an untrusted app, and answers with what the exploit printed, how it ended, and the
-end of the kernel log; the same conversation goes on until the agent gives its last word.
-Each turn has a limit of its own: one that is still going when it runs out is cut, the
-harness runs whatever the agent has in the directory by then, and the conversation goes on
-from there, since an agent can think for twenty minutes at a stretch and a turn that never
-ends would take the whole attempt.
+For each CVE whose LPE potential on a branch is one of the configured ones, agents write an
+exploit for the last affected release and prove it on a device, in rounds, each agent in a
+session of its own:
+
+1. **Exploit.** An agent works in the branch's worktree at that release, with the kernel's
+   symbol table and configuration, the LPE assessment, and what the rounds before left. It
+   puts the exploit's C files in `exploit/` and ends its turns with requests to run; the
+   harness compiles them, runs the result on the device as an untrusted app, and answers
+   with what the exploit printed, how it ended, and the end of the kernel log. The agent goes
+   on until it gives its last word, success or failure, and writes an account of the round.
+2. **Evaluate.** When the agent says it succeeded, or the device saw a secret in one of the
+   runs, an independent agent reads the exploit, the account, and what the device reported
+   for each run, and judges whether the success is real. It is: the CVE is done, with the
+   exploit and its documents; and if the exploit used a reusable idea that the exploit
+   college does not hold yet, the evaluator writes a document of that idea for the college.
+   It is not: the round goes to the reflection as a failure.
+3. **Reflect.** After a failure, another independent agent reads what the rounds left: what
+   was done poorly, what was not explored, which ideas are worth trying. If it judges that
+   the CVE cannot be exploited, the CVE is done with a document saying why. Otherwise it
+   writes a feedback document, and a new exploit agent starts the next round from the
+   exploit and the documents of the rounds before.
+
+The exploit agent is started at most `rounds` times for a CVE on a branch. When that is used
+up without a success the CVE is failed, for now, and what every round left is gathered in
+one place. Rounds are counted in the store, so a run that was interrupted is taken up where
+it stopped, and starting `lpexpert exploit` again cannot get past the limit.
+
+Every agent writes its analysis into a markdown document and keeps its last message to one
+JSON object, since the output of a turn is limited. The prompt says where the document goes
+and the harness checks for it: an agent that ended without it is asked again in its own
+session, and one that failed, on the network or on its quota, is started again from
+scratch, at most `attempts` times. A turn that runs out of time is cut and the session goes
+on from there.
+
+The exploit college, `<data_dir>/exp-college`, holds general, reusable ways of exploiting
+ACK kernels, one markdown document per idea, each written by an evaluator that saw an idea
+used. The prompt of every agent names it as a reference.
 
 The device holds two secrets before each run, new every time: one that only uid 0 can read
 and one that only a process outside the app's SELinux domain can read. An exploit proves
@@ -195,9 +221,11 @@ A verdict records who made it: the history, an agent, or an agent on another rev
 affected verdict whose LPE assessment is missing, because its run stopped or the assessment
 failed, is the first thing the next run takes up.
 
-An exploit record belongs to the CVE and the branch and names the release the exploit was
-tried on: the most a run proved, how many runs it took, and where the source is kept. A CVE
-with a record is left alone until it is named explicitly.
-
-An uncertain verdict stays as it is until a new release moves the one it was made on or a
-person settles it, so the report lists those CVEs too, after the affected ones.
+An exploit record belongs to the CVE and the branch and names the release the exploit
+was tried on and how the work ended: `exploited` when an evaluator believed a success,
+`unexploitable` when a reflection judged that no round would help, `failed` when the rounds
+were used up. It says how many rounds and runs there were, the most a run proved, where the
+exploit and the materials of every round are, and which idea documents the evaluators added
+to the college. A row per round says how often its agent was started, what it claimed, what
+the device proved, and what the evaluator and the reflection decided. A CVE with a record is
+left alone until it is named explicitly; one with rounds but no record is taken up again.

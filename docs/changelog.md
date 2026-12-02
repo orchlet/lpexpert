@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
+  every agent has to write, a limit on rounds and on restarts, and the exploit college.
 - Keep what a run came to however busy the exploit kept the device: the first real exploit
   made each poll of the wait take seconds, the wait overran its timeout, and the run's output
   and kernel log were lost while the guest was alive and the exploit still running. The wait
