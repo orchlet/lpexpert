@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Let an exploit run for three minutes instead of one. The emulator is slow enough that a
+  race got about a thousand attempts in a minute; the exploit agent of the first real round
+  ran out of the minute and said so.
 - Leave what init says of untracked processes out of a run's kernel log. The script that ends
   a run kills whatever the exploit left behind and init notes two lines for each; in the first
   real round they were all of the 80 lines the agent got, where a warning of the kernel had to

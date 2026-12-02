@@ -85,7 +85,7 @@ image on the kernel of a GKI release, in QEMU.
 - **Every run.** The emulator starts on the snapshot and is continued: adb answers after 5.5
   seconds. The APK is installed, then two scripts run as root, each with a time of its own.
   The first plants the secrets, clears the logs, lets the kernel's messages on to the kernel's
-  console, starts the app, and waits for as many as 60 seconds, counted on the clock, for the
+  console, starts the app, and waits for as many as 180 seconds, counted on the clock, for the
   line the app logs when the exploit has ended. The second kills everything that runs as the
   app's user but the app, which then sees the exploit's output through; waits up to 3 seconds
   for that line; stops the app and whatever is left; and prints the line, what the exploit
@@ -95,8 +95,10 @@ image on the kernel of a GKI release, in QEMU.
   script's own kills leave behind. In the first real round an exploit that left processes
   behind filled all 80 lines with them, and no warning of the kernel would have shown. A run
   takes 15 to 24 seconds on the Android 17 image and 36 to 64 on the Android 16 one, with an
-  exploit that ends at once, and about 130 seconds with one that keeps the CPUs busy until it
-  is stopped. A guest that answers no more, a panic most likely, is reported with the last
+  exploit that ends at once; with one that keeps the CPUs busy until it is stopped, 215
+  seconds on the Android 16 image and, by the 70 seconds around the limit that were measured
+  there when the limit was a minute, about 250 on the Android 17 one. A guest that answers no
+  more, a panic most likely, is reported with the last
   lines of the kernel's console; and what the device kept is still read when the wait for the
   exploit had to be given up.
 - **Labs.** `<data_dir>/android/lab/<tag>/` holds the disk (2 GB), an overlay with the snapshot

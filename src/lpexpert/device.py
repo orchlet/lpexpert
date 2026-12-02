@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-# How long an exploit may run before the device stops it.
-RUN_SECONDS = 60
+# How long an exploit may run before the device stops it. A race needs the seconds on an
+# emulator this slow: in a minute, one exploit got a thousand attempts.
+RUN_SECONDS = 180
 # The package of the runner app and the two secrets an exploit can prove itself with.
 PACKAGE = "io.lpexpert.runner"
 ROOT_TOKEN = f"/data/user/0/{PACKAGE}/files/root-token"
