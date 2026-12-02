@@ -51,3 +51,10 @@ concurrency = 4
 attempts = 3
 timeout = 900
 lpe_timeout = 2400
+
+[exploit]
+# How many attempts the agent gets and the seconds allowed per attempt; an LPE potential
+# in the list is what makes a CVE wait for an exploit.
+attempts = 2
+timeout = 7200
+potentials = ["high", "medium"]
