@@ -17,6 +17,9 @@ Newest first.
   affected release, and the first fixed one, and what an agent decided about a release is kept
   so that it holds wherever the code, the listed commits, and the cited configuration are the
   same. The agents of a branch work on one release at a time in the branch's worktree.
+- Report the releases a verdict is about: a branch's column names the last affected release
+  next to the LPE potential, and the release the fix is in when the branch is not affected;
+  `show` names the release of each verdict, each judgment, and each assessment.
 
 ## 2026-12-01
 

@@ -20,7 +20,7 @@ from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
 from .logging import configure
-from .store import AFFECTED, UNCERTAIN, Potential, ReportRow, Store
+from .store import AFFECTED, UNCERTAIN, Potential, ReportRow, Store, VerdictRecord
 
 MIRROR = "lore/linux-cve-announce.git"
 POTENTIALS: tuple[Potential, ...] = ("high", "medium", "low", "unknown", "none")
@@ -78,18 +78,29 @@ def _header(name: str) -> str:
     return f"{head}{hyphen}\n{rest}" if hyphen else name
 
 
+def _release(tag: str) -> str:
+    """A release tag as a column has room for: the ``r12`` of ``android16-6.12-2025-09_r12``."""
+    return tag.rpartition("_")[2]
+
+
 def _cell(store: Store, cve_id: str, branch: str, row: ReportRow | None) -> Text:
-    """What a branch says about a CVE: its LPE potential, or why it is not affected."""
+    """What a branch says about a CVE: its LPE potential and the last release affected, or why
+    the branch is not affected."""
     if row is not None:
         if row.status == UNCERTAIN:
             return Text("uncertain", style="bold yellow")
         mark = row.potential or UNASSESSED
+        if row.last_affected is not None:
+            mark += f" ≤ {_release(row.last_affected)}"
         return Text(mark, style="bold" if mark in GRAVE else "")
     verdict = store.verdict(cve_id, branch)
     if verdict is None:
         return Text("—", style="dim")
     assert verdict.triage.reason is not None
-    return Text(verdict.triage.reason.replace("_", " "), style="dim")
+    reason = verdict.triage.reason.replace("_", " ")
+    if reason == "fixed" and verdict.fixed is not None:
+        reason += f" in {_release(verdict.fixed)}"
+    return Text(reason, style="dim")
 
 
 def _gist(summary: str) -> str:
@@ -134,6 +145,23 @@ def report(
         console.print(f"{len(groups) - limit:,} more; raise --limit to see them")
 
 
+def _reach(verdict: VerdictRecord) -> str:
+    """On which release a verdict was made, and which releases of the branch carry the bug."""
+    made = f"Made on {verdict.revision}"
+    if verdict.triage.status == AFFECTED:
+        if verdict.fixed is None:
+            return f"{made}, the last affected release; no release carries a complete fix yet."
+        return f"{made}, the last affected release; the first fixed one is {verdict.fixed}."
+    if verdict.triage.status == UNCERTAIN or verdict.fixed is None:
+        return f"{made}. No release of the branch is known to be affected."
+    if verdict.fixed == verdict.revision:
+        return f"{made}. The first release already carries the fix."
+    return (
+        f"{made}. No release of the branch is affected; the fix is in every release from "
+        f"{verdict.fixed} on."
+    )
+
+
 def show(store: Store, cve: str, branches: Sequence[str]) -> None:
     """Print a CVE and, for each branch, what was decided about it and on what grounds."""
     record = store.announcement(cve)
@@ -152,15 +180,23 @@ def show(store: Store, cve: str, branches: Sequence[str]) -> None:
         reason = f", {triage.reason}" if triage.reason else ""
         made = f"{triage.status}{reason}: {triage.confidence} confidence, by {verdict.decided_by} on {verdict.created_at}"
         console.print(f"  {made}", markup=False)
+        console.print(f"  {_reach(verdict)}", markup=False)
         console.print(f"  {triage.summary}", markup=False)
         for item in triage.evidence:
             console.print(f"  - {item.ref}: {item.note}", markup=False)
         if verdict.session_id:
             console.print(f"  Session {verdict.session_id}", markup=False)
+        for (judged, tag), judgment in store.judgments(name).items():
+            if judged == cve:
+                console.print(f"  Judged on {tag}: {judgment.triage.summary}", markup=False)
         assessment = store.lpe(cve, name)
         if assessment is not None:
             findings = assessment.findings
-            console.print(f"  LPE potential {findings.potential}: {findings.summary}", markup=False)
+            console.print(
+                f"  LPE potential {findings.potential}, assessed on {assessment.revision}:"
+                f" {findings.summary}",
+                markup=False,
+            )
             console.print(f"  Preconditions: {findings.preconditions}", markup=False)
             for mitigation in findings.mitigations:
                 console.print(f"  - Mitigation: {mitigation}", markup=False)

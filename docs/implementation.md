@@ -62,9 +62,13 @@ day, with no agent run.
 
 - `report` lists the CVEs that are affected or uncertain on the chosen branches, the ones
   with the most LPE potential first and the uncertain ones last. A branch's column shows the
-  LPE potential, the reason the branch is not affected, or a dash when it has no verdict yet;
-  the last column is the first sentence of the verdict. `show` has the whole of it. `--json`
-  prints one object per CVE and branch.
+  LPE potential with the last affected release (`high ≤ r12`, by release number), the reason
+  the branch is not affected and, for a fixed branch, in which release (`fixed in r1`), or a
+  dash when it has no verdict yet; the last column is the first sentence of the verdict.
+  `--json` prints one object per CVE and branch, with the full tags.
+- `show` has the whole of it: for each branch the verdict, the release it was made on, the
+  last affected release and the first fixed one, what the agent decided on each release of
+  the branch, and the LPE assessment with the release it was made for.
 - `-c/--config` names the configuration file and `-v/--verbose` shows every agent task.
 - Verdicts, orchlet's warnings, and errors go to stderr; `report` and `show` go to stdout.
 - The exit status is 1 when an agent task failed or a source could not be updated. A failed

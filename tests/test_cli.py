@@ -12,6 +12,7 @@ from lpexpert.store import (
     Announcement,
     Evidence,
     LpeFindings,
+    Judgment,
     LpeRecord,
     Potential,
     Store,
@@ -65,16 +66,18 @@ class CliTests(unittest.TestCase):
         self.store.save_announcements(self.announcements)
         self.config = str(self.root / "lpexpert.toml")
 
-    def verdict(self, cve: str, branch: str, triage: Triage, by: str = "agent") -> None:
+    def verdict(
+        self, cve: str, branch: str, triage: Triage, by: str = "agent", last: str = "r3"
+    ) -> None:
         affected = triage.status == AFFECTED
         self.store.save_verdict(
             VerdictRecord(
                 cve,
                 branch,
                 triage,
-                "r1",
-                "r1" if affected else None,
-                "r2" if triage.reason == "fixed" else None,
+                last if affected else "r5",
+                last if affected else None,
+                "r4" if affected or triage.reason == "fixed" else None,
                 by,
                 f"digest-{cve[-1]}",
                 "session-1",
@@ -84,7 +87,7 @@ class CliTests(unittest.TestCase):
 
     def assessment(self, cve: str, branch: str, potential: Potential) -> None:
         findings = LpeFindings(potential, "An app can reach it.", "none", ["CFI"], [CODE])
-        self.store.save_lpe(LpeRecord(cve, branch, "r1", findings, "session-2", "t"))
+        self.store.save_lpe(LpeRecord(cve, branch, "r3", findings, "session-2", "t"))
 
     def line_of(self, text: str, cve: str) -> str:
         """The one line of a report that carries a CVE."""
@@ -98,12 +101,10 @@ class CliTests(unittest.TestCase):
             replace(AFFECTED_HERE, summary="Same bug [with brackets]. The evidence follows."),
         )
         self.assessment("CVE-2026-1", "b1", "low")
-        self.verdict("CVE-2026-1", "b2", AFFECTED_HERE)
+        self.verdict("CVE-2026-1", "b2", AFFECTED_HERE, last="r12")
         self.assessment("CVE-2026-1", "b2", "high")
         self.verdict("CVE-2026-2", "b1", replace(AFFECTED_HERE, summary="Off it is. More."))
-        self.verdict(
-            "CVE-2026-2", "b2", Triage("not_affected", "config_disabled", "high", "Off.", [CODE])
-        )
+        self.verdict("CVE-2026-2", "b2", Triage("not_affected", "fixed", "high", "Off.", [CODE]))
         third = replace(self.announcements[0], id="CVE-2026-3", digest="digest-3")
         self.store.save_announcements([third])
         self.verdict("CVE-2026-3", "b1", Triage("uncertain", None, "low", "Unclear.", [CODE]))
@@ -111,12 +112,13 @@ class CliTests(unittest.TestCase):
         self.assertIn("b1: 2 affected (1 low, 1 not assessed), 1 uncertain", text)
         self.assertIn("b2: 1 affected (1 high)", text)
         first = self.line_of(text, "CVE-2026-1")
-        self.assertIn("low", first)
-        self.assertIn("high", first)
+        self.assertIn("low ≤ r3", first)
+        self.assertIn("high ≤ r12", first)
         self.assertIn("Same bug [with brackets].", first)
         self.assertNotIn("The evidence follows.", first)
         second = self.line_of(text, "CVE-2026-2")
-        self.assertIn("config disabled", second)
+        self.assertIn("not assessed ≤ r3", second)
+        self.assertIn("fixed in r4", second)
         self.assertIn("Off it is.", second)
         self.assertNotIn("More.", second)
         self.assertIn("uncertain", self.line_of(text, "CVE-2026-3"))
@@ -134,12 +136,22 @@ class CliTests(unittest.TestCase):
     def test_report_can_narrow_the_cves_and_print_them_as_json(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)
         self.assessment("CVE-2026-1", "b1", "high")
-        self.verdict("CVE-2026-1", "b2", AFFECTED_HERE)
+        self.verdict("CVE-2026-1", "b2", AFFECTED_HERE, last="r12")
         self.verdict("CVE-2026-2", "b1", AFFECTED_HERE)
         rows = json.loads(output("-c", self.config, "report", "--json", "--branch", "b2"))
         self.assertEqual(
-            [(row["cve_id"], row["branch"], row["status"], row["potential"]) for row in rows],
-            [("CVE-2026-1", "b2", "affected", None)],
+            [
+                (
+                    row["cve_id"],
+                    row["branch"],
+                    row["status"],
+                    row["potential"],
+                    row["last_affected"],
+                    row["fixed"],
+                )
+                for row in rows
+            ],
+            [("CVE-2026-1", "b2", "affected", None, "r12", "r4")],
         )
         # A CVE assessed at the potential named stays with every row it has.
         rows = json.loads(output("-c", self.config, "report", "--json", "--potential", "high"))
@@ -155,6 +167,9 @@ class CliTests(unittest.TestCase):
     def test_show_prints_each_verdict_with_its_grounds_and_assessment(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)
         self.assessment("CVE-2026-1", "b1", "high")
+        self.store.save_judgment(
+            Judgment("CVE-2026-1", "b1", "r3", AFFECTED_HERE, "digest-1", "session-1", "t")
+        )
         self.verdict("CVE-2026-1", "b2", AFFECTED_HERE, by="agent on b1")
         self.verdict("CVE-2026-2", "b1", Triage("not_affected", "fixed", "high", "Fixed.", [CODE]))
         text = output("-c", self.config, "show", "CVE-2026-1")
@@ -162,15 +177,18 @@ class CliTests(unittest.TestCase):
         self.assertIn("Affected files: net/a.c", text)
         self.assertIn("Fix a bug [with brackets].", text)
         self.assertIn("\nb1\n  affected: high confidence, by agent on t", text)
+        self.assertIn("  Made on r3, the last affected release; the first fixed one is r4.", text)
+        self.assertIn("  Judged on r3: The branch has the bug.", text)
         self.assertIn("  The branch has the bug.", text)
         self.assertIn("  - net/a.c:12: the missing check", text)
         self.assertIn("  - CONFIG_NET: y", text)
         self.assertIn("  Session session-1", text)
-        self.assertIn("  LPE potential high: An app can reach it.", text)
+        self.assertIn("  LPE potential high, assessed on r3: An app can reach it.", text)
         self.assertIn("  Preconditions: none", text)
         self.assertIn("  - Mitigation: CFI", text)
         self.assertIn("\nb2\n  affected: high confidence, by agent on b1 on t", text)
         self.assertNotIn("LPE potential", text.split("\nb2\n")[1])
+        self.assertNotIn("Judged on", text.split("\nb2\n")[1])
         text = output("-c", self.config, "show", "CVE-2026-2", "--branch", "b2")
         self.assertIn("b2\n  No verdict yet.", text)
         self.assertNotIn("b1", text)
