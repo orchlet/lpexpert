@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- A run that takes a CVE up again does not evaluate or reflect on a round that the store
+  says was already evaluated or reflected on. It did, with a fresh agent each time, whenever
+  a run stopped after a review and before the next round was over.
 - Give every agent of a CVE the kernel's symbol table, its configuration, and a copy of the
   exploit college as it starts, not only the agent that writes the exploit. A run that took a
   CVE up again at a reflection found the tree as the last run had reset it, with none of them,

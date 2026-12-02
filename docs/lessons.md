@@ -169,3 +169,7 @@
   the round had left, and the first real one handed the reflection a tree without the symbol
   table and the configuration: the reflection wrote that it had had to guess. Have a stand-in
   read everything the prompt promises.
+- Stopping inside a step is one case; stopping after one is another. The tests of a run that
+  takes a CVE up again all stopped inside an evaluation or a reflection, so none showed that
+  a round already reviewed was reviewed again, at the price of a fresh agent each time. For a
+  path that resumes, name every place a run can stop and test each.

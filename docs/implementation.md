@@ -243,7 +243,8 @@ image on the kernel of a GKI release, in QEMU.
   its last word, the verdicts. A run that stops, by an interrupt or a crash, leaves no
   exploit record, and the next `lpexpert exploit` takes the CVE up from the store: a round
   that had its last word is not made again, its files are put back from the materials, and it
-  is evaluated and reflected on; a round that was cut short before is started again from what
+  is evaluated and reflected on, each unless the store holds that verdict already; a round
+  that was cut short before is started again from what
   the rounds before left (at most `attempts` times, then the CVE is `failed`); and a finished
   round is followed by the next, as long as `rounds` allows. A CVE whose record is written is
   never taken up again, whatever its status; to take one up again, delete its rows from
