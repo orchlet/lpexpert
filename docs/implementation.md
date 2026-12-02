@@ -77,16 +77,18 @@ image on the kernel of a GKI release, in QEMU.
   which leaves the HAL deadlocked. A guest restored from its snapshot has asked already and is
   fed at once.
 - **First boot** (`_cold`). The disk is built and the emulator starts. Over the console, the
-  root shell turns kernel messages off, the boot is awaited (4.5 to 5 minutes), and adb is set
+  root shell turns kernel messages off, the boot is awaited (4.5 to 5.5 minutes), and adb is set
   to listen on TCP. Then adbd is made root and `check()` makes sure of the two secrets
   (below): 10 seconds with one run of a probe. The emulator is stopped, its state is saved as
-  the snapshot `booted` (5 seconds), and the lab is marked ready.
+  the snapshot `booted` (5 seconds), and the lab is marked ready: 5.5 minutes from nothing on
+  the Android 17 image, 6 to 6.5 on the Android 16 one, each measured from cold twice.
 - **Every run.** The emulator starts on the snapshot and is continued: adb answers after 5.5
   seconds. The APK is installed and a script runs as root: it plants the secrets, starts the
   app, waits up to 60 seconds for the line the app logs when the exploit has ended, and prints
   that line, what the exploit printed, and the last 80 lines of the kernel log. A run takes 15
-  to 19 seconds. A guest that goes away, a panic most likely, is reported with the end of its
-  console log.
+  to 24 seconds on the Android 17 image and 36 to 64 on the Android 16 one, with an exploit
+  that ends at once. A guest that goes away, a panic most likely, is reported with the end of
+  its console log.
 - **Labs.** `<data_dir>/android/lab/<tag>/` holds the disk (2 GB), an overlay with the snapshot
   (3 GB), and logs: 5 GB a release. At most `[device] labs` ready labs are kept; the one used
   longest ago is dropped, and built again from cold when its release is needed again.
