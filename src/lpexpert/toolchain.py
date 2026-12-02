@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import gki
-from .runner import unpack
+from .archives import unzip
 
 REPOSITORY = "https://dl.google.com/android/repository/"
 ARCHIVE = "android-ndk-r30-linux.zip"
@@ -43,7 +43,7 @@ class Toolchain:
             raise RuntimeError(f"{ARCHIVE} is not the archive Google lists")
         unpacking = self._home / "unpacking"
         unpacking.mkdir(parents=True, exist_ok=True)
-        unpack(archive, unpacking, INSIDE)
+        unzip(archive, unpacking, len(INSIDE), INSIDE)
         archive.unlink()
         for part in unpacking.iterdir():
             part.replace(self._home / part.name)

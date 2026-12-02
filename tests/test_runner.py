@@ -3,7 +3,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from lpexpert.runner import APP, LIBRARY, MANIFEST, OUTPUT, PACKAGE, unpack
+from lpexpert.archives import unzip
+from lpexpert.runner import APP, LIBRARY, MANIFEST, OUTPUT, PACKAGE
 
 
 class RunnerTests(unittest.TestCase):
@@ -22,7 +23,7 @@ class RunnerTests(unittest.TestCase):
                     member.external_attr = mode << 16
                     zipped.writestr(member, content)
                 zipped.writestr("android-15/", "")
-            unpack(archive, root / "sdk")
+            unzip(archive, root / "sdk")
             files = sorted(
                 str(found.relative_to(root / "sdk"))
                 for found in (root / "sdk").rglob("*")

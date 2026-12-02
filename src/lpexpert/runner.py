@@ -8,6 +8,7 @@ from os import PathLike
 from pathlib import Path
 
 from . import gki
+from .archives import unzip
 
 PACKAGE = "io.lpexpert.runner"
 LIBRARY = "libexploit.so"
@@ -100,22 +101,6 @@ def _run(*command: str | PathLike[str], cwd: PathLike[str] | None = None) -> Non
         raise RuntimeError(f"{command[0]} failed: {result.stderr.strip()[:2000]}")
 
 
-def unpack(archive: Path, directory: Path, inside: tuple[str, ...] = ()) -> None:
-    """Unpack a zip archive of Google's repository into ``directory``, with the executable
-    bits its files carry in the archive. Without ``inside``, everything but the archive's
-    single top folder; with it, only what lies under that leading path, without it."""
-    with zipfile.ZipFile(archive) as zipped:
-        for member in zipped.infolist():
-            parts = Path(member.filename).parts
-            parts = parts[len(inside) :] if inside else parts[1:]
-            if member.is_dir() or not parts:
-                continue
-            target = directory.joinpath(*parts)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(zipped.read(member))
-            target.chmod((member.external_attr >> 16) & 0o777 or 0o644)
-
-
 class Runner:
     """Builds the APK that carries an exploit into a device as an app."""
 
@@ -137,7 +122,7 @@ class Runner:
             unpacking = self.sdk / "unpacking"
             unpacking.mkdir(parents=True, exist_ok=True)
             (self.sdk / where).parent.mkdir(parents=True, exist_ok=True)
-            unpack(archive, unpacking)
+            unzip(archive, unpacking)
             archive.unlink()
             unpacking.replace(self.sdk / where)
         if not (self.home / "base.apk").is_file():

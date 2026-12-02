@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-02
 
+- Unpack the archives of Google's repository in one module, `archives`, for the SDK, the NDK,
+  and a Cuttlefish build.
+- Restore the `[exploit]` settings to the configuration file: the commit that added
+  `lpe_timeout` dropped them by mistake.
 - Give an LPE assessment a timeout of its own (`lpe_timeout`, 40 minutes): one took from 10 to
   27 minutes where a triage takes under one, and one was lost at 15.
 - Ask the page of a build's artifact up to three times: the site answers 503 for a moment now
