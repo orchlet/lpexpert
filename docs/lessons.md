@@ -164,3 +164,8 @@
   each: they were all of the 80 lines of kernel log the agent got, where the one warning that
   proved the race won had to show, and the agent spent a run on finding that out. A report is
   part of the harness: after a real run, read it as the agent got it.
+- A stand-in that reads nothing of what it is given cannot show that it was given nothing.
+  The tests of a run that takes a CVE up again had the stand-in reviewer look only at what
+  the round had left, and the first real one handed the reflection a tree without the symbol
+  table and the configuration: the reflection wrote that it had had to guess. Have a stand-in
+  read everything the prompt promises.

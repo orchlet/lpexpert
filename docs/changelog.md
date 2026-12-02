@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-02
 
+- Give every agent of a CVE the kernel's symbol table, its configuration, and a copy of the
+  exploit college as it starts, not only the agent that writes the exploit. A run that took a
+  CVE up again at a reflection found the tree as the last run had reset it, with none of them,
+  and the reflection wrote that `lpx/` had not been there and that it had guessed from the
+  tree's default configuration.
 - Tell the exploit agent that an answer still being written when its turn is cut is lost,
   thinking included, and to think a little and then act. In the first real round the agent's
   first answer ran for more than 13 minutes to the cut and left nothing; a fourth of the

@@ -116,7 +116,9 @@ image on the kernel of a GKI release, in QEMU.
 
 - **Rounds.** `lpexpert.exploit` takes one CVE on one branch at a time, on the last affected
   release, with the kernel source in the branch's worktree and `lpx/System.map` and
-  `lpx/gki.config` fetched from the release's build. A round is this:
+  `lpx/gki.config` fetched from the release's build. Both, and a copy of the college, are
+  put there again as every agent starts: the tree is as the last run left it when a CVE is
+  taken up again, and the agent that writes has a shell. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
      of the rounds before, the reflection on the last one, a copy of the exploit college, and
      the web. It writes C files under `exploit/` and ends a turn with `{"run": true}`; lpexpert
@@ -158,6 +160,7 @@ image on the kernel of a GKI release, in QEMU.
   | `notes/round-N/REFLECTION.md` | the reflection | What was done poorly, what was not explored: the feedback for the next round, or why the CVE cannot be exploited |
   | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit college, when the success is real and the college lacks it |
   | `college/*.md` | lpexpert, read-only | A copy of the exploit college, made anew before every step |
+  | `lpx/System.map`, `lpx/gki.config` | lpexpert, read-only | The kernel's symbol table and configuration, put there again before every step |
 
   The last words: the exploit agent's is `{"run": false, "outcome": "root | escaped | none",
   "summary"}`; the evaluator's `{"success": true | false, "summary", "ideas":
