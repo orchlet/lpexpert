@@ -159,3 +159,8 @@
 - A cut that is only a cut. A turn that ran out of time was the end of a round with nothing
   said; the turn asked for its last word and was cut in the middle of writing it. When the
   time of a step is up, give the agent the turn that was meant to end it.
+- Read what an agent was given, not only what it did. The exploit of the first real round
+  left processes behind, the script that ends a run kills them, and init notes two lines for
+  each: they were all of the 80 lines of kernel log the agent got, where the one warning that
+  proved the race won had to show, and the agent spent a run on finding that out. A report is
+  part of the harness: after a real run, read it as the agent got it.

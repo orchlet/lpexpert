@@ -131,7 +131,8 @@ while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit ';
 # What ends one run: everything that runs as the app's user is killed but the app itself, which
 # then sees the exploit's output through and notes its end; the app goes next, and whatever
 # took its name or its place after that. The kernel's steady chatter of this image is left out
-# of the report, since it would be all of the last lines.
+# of the report, since it would be all of the last lines; so is what init says of the
+# processes no service tracks, two lines for each one that is killed here.
 COLLECT = """D=/data/user/0/{package}
 U=$(stat -c %u "$D")
 A=$(pidof {package})
@@ -155,13 +156,14 @@ echo {mark}-OUTPUT
 cat "$D/files/output.txt" 2>/dev/null
 echo
 echo {mark}-LOG
-dmesg | grep -v -e 'servicemanager: ' -e 'init: Control message' -e "init: service '" -e 'logd: logdr: ' -e 'GceEventReporter: ' | tail -n {lines}
+dmesg | grep -v -e 'servicemanager: ' -e 'init: Control message' -e "init: service '" -e 'logd: logdr: ' -e 'GceEventReporter: ' -e 'init: Untracked process' | tail -n {lines}
 echo {mark}-END
 """
 
 # The same chatter, to leave out of what is read from the lab's files.
 CHATTER = re.compile(
     r"servicemanager: |init: Control message|init: service '|logd: logdr: |GceEventReporter: "
+    r"|init: Untracked process"
 )
 
 # What an app can read of the two secrets, which has to be nothing: with a secret an app can

@@ -14,9 +14,12 @@ from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, Run
 from lpexpert.cuttlefish import Image
 from lpexpert.qemu import (
     ADB_PORT,
+    CHATTER,
+    COLLECT,
     Adb,
     Console,
     DeviceSettings,
+    KERNEL_LOG_LINES,
     QemuDevice,
     oldest,
     probe,
@@ -121,6 +124,53 @@ class ReportTests(unittest.TestCase):
     def test_an_exploit_that_did_not_end_has_no_status(self):
         text = report(MARK, "", "", "the log\n")
         self.assertEqual(seen(text, MARK, "r", "e").status, None)
+
+    def test_the_kernel_log_of_a_run_is_the_kernel_s_and_not_the_chatter(self):
+        # The guest cuts the log with the line of the second script that starts with dmesg;
+        # here that line runs on a file.
+        script = COLLECT.format(
+            package="io.lpexpert.runner",
+            root="r",
+            escaped="e",
+            root_file=ROOT_TOKEN,
+            escaped_file=ESCAPED_TOKEN,
+            mark=MARK,
+            seconds=60,
+            lines=KERNEL_LOG_LINES,
+        )
+        cutting = next(line for line in script.splitlines() if line.startswith("dmesg | "))
+        noise = [
+            "servicemanager: Caller(pid=1) Tried to start",
+            "init: Control message:Processed",
+            "init: service 'dmesgd' requested start",
+            "logd: logdr: UID=1002 PID=5074",
+            "GceEventReporter: 2",
+            "init: Untracked process (pid: 5611 name: (libexploit.so) ppid: 1 pgrp: 835"
+            " state: Z) received SIGKILL",
+            "init: Untracked process (pid: 5611 name: (crash_dump64) ppid: 1 pgrp: 4681"
+            " state: Z) exited with status 0",
+        ]
+        said = [
+            "WARNING: CPU: 2 PID: 4922 at kernel/time/posix-cpu-timers.c:495"
+            " posix_cpu_timer_del+0x140/0x160",
+            'audit(1796205111.700:171): auid=4294967295 uid=1002 comm="droid.bluetooth"'
+            " sig=6 res=1",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "log"
+            log.write_text("\n".join([noise[5], *said, *noise[:5], noise[6], said[0]]) + "\n")
+            kept = subprocess.run(
+                ["sh", "-c", cutting.replace("dmesg", f"cat '{log}'")],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+        self.assertEqual(kept.splitlines(), [*said, said[0]])
+        # What the guest leaves out of a report, lpexpert leaves out of the files of the lab.
+        for line in noise:
+            self.assertIsNotNone(CHATTER.search(line), line)
+        for line in said:
+            self.assertIsNone(CHATTER.search(line), line)
 
 
 class LabTests(unittest.TestCase):

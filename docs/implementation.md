@@ -90,7 +90,10 @@ image on the kernel of a GKI release, in QEMU.
   app's user but the app, which then sees the exploit's output through; waits up to 3 seconds
   for that line; stops the app and whatever is left; and prints the line, what the exploit
   printed, and the last 80 lines of the kernel log without the image's steady chatter
-  (servicemanager, init's control messages, logd's bookkeeping, the boot reporter). A run
+  (servicemanager, init's control messages, logd's bookkeeping, the boot reporter) and
+  without what init says of the processes no service tracks, two lines for each one the
+  script's own kills leave behind. In the first real round an exploit that left processes
+  behind filled all 80 lines with them, and no warning of the kernel would have shown. A run
   takes 15 to 24 seconds on the Android 17 image and 36 to 64 on the Android 16 one, with an
   exploit that ends at once, and about 130 seconds with one that keeps the CPUs busy until it
   is stopped. A guest that answers no more, a panic most likely, is reported with the last

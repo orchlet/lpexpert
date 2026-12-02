@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-02
 
+- Leave what init says of untracked processes out of a run's kernel log. The script that ends
+  a run kills whatever the exploit left behind and init notes two lines for each; in the first
+  real round they were all of the 80 lines the agent got, where a warning of the kernel had to
+  show.
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
 - Count the time left after a cut, not before the turn that was cut: a reviewer gone on with
