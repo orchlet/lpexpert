@@ -173,3 +173,8 @@
   takes a CVE up again all stopped inside an evaluation or a reflection, so none showed that
   a round already reviewed was reviewed again, at the price of a fresh agent each time. For a
   path that resumes, name every place a run can stop and test each.
+- The first round is not like the rest. "On a cut, run what is in `exploit/`" was written for
+  a first round, where the directory is empty until the agent writes in it; from the second
+  round on it holds the last round's exploit, and the first real cut in a second round ran
+  that one for a report nobody had asked for. For anything that happens in every round, ask
+  what it meets in the second.

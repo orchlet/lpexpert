@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-02
 
+- On a cut, run the exploit only when the agent has changed it since its round began. From
+  the second round on `exploit/` holds the last round's exploit, and the first real cut in a
+  second round ran it again, for a report nobody had asked for; the agent is told instead
+  that `exploit/` held what it found there.
 - A run that takes a CVE up again does not evaluate or reflect on a round that the store
   says was already evaluated or reflected on. It did, with a fresh agent each time, whenever
   a run stopped after a review and before the next round was over.

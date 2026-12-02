@@ -188,9 +188,11 @@ image on the kernel of a GKI release, in QEMU.
   document goes. After the last start the CVE is `failed`, and its record says which agent
   failed and how.
 - **A turn that does not end is cut.** A turn may take `turn` seconds. One still going then
-  is killed; for the exploit agent, lpexpert compiles and runs what is in `exploit/` as if
-  the agent had asked, or notes that there is nothing there, and the next turn resumes the
-  same session with the result. The CLI keeps a session as it goes, and `--resume` continues
+  is killed; for the exploit agent, lpexpert compiles and runs what the agent has put in
+  `exploit/` since its round began, as if the agent had asked, or says that there is nothing
+  of the agent's there, and the next turn resumes the same session with the result. What the
+  last round left in `exploit/` is not run for a cut: in the first real second round a first
+  turn that was cut ran the round before's exploit, for a report nobody had asked for. The CLI keeps a session as it goes, and `--resume` continues
   one whose process was killed. The first prompt says how long the round is and when a turn
   is cut, and that an answer still being written then is lost with its thinking: in the
   first real round the agent's first answer ran for more than 13 minutes, to the cut, and
