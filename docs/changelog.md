@@ -6,6 +6,9 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Say in the notes what the exploit stage does as built: the attacker's position, the web,
+  the college as every agent reads it and only lpexpert writes, what the sandbox probes
+  found for the command of each role, and the lessons of the day.
 - Put the exploit agent in an attacker's position, in its prompt: it has what is known
   beforehand (the source, the symbol table, the configuration, the web) and what it can learn
   by running code on the device as an ordinary app, `untrusted_app`, with no permissions, no

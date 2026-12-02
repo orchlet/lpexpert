@@ -113,13 +113,13 @@ image on the kernel of a GKI release, in QEMU.
   release, with the kernel source in the branch's worktree and `lpx/System.map` and
   `lpx/gki.config` fetched from the release's build. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
-     of the rounds before, and the reflection on the last one. It writes C files under
-     `exploit/` and ends a turn with `{"run": true}`; lpexpert compiles every `.c` file there
-     into one static aarch64 executable linked with bionic, has the device run it, and
-     resumes the session with what the exploit printed, how it ended, and the end of the
-     kernel log. The same text is appended to `notes/round-N/RUNS.md`, so that the reviewers
-     see what the device said and not only what the agent reports. The round is over when the
-     agent gives its last word or its time is up.
+     of the rounds before, the reflection on the last one, a copy of the exploit college, and
+     the web. It writes C files under `exploit/` and ends a turn with `{"run": true}`; lpexpert
+     compiles every `.c` file there into one static aarch64 executable linked with bionic, has
+     the device run it, and resumes the session with what the exploit printed, how it ended,
+     and the end of the kernel log. The same text is appended to `notes/round-N/RUNS.md`, so
+     that the reviewers see what the device said and not only what the agent reports. The
+     round is over when the agent gives its last word or its time is up.
   2. **Evaluate**, when the agent said it succeeded or the device saw a secret in one of the
      runs. A new agent reads `exploit/`, `WORK.md`, and `RUNS.md` and judges whether the
      success is real.
@@ -129,34 +129,56 @@ image on the kernel of a GKI release, in QEMU.
   now. An evaluation that believes the success ends the work as `exploited`, a reflection
   that sees no way as `unexploitable`. After the last round there is no reflection: there is
   no round left for its feedback.
+- **The attacker's position.** The exploit runs as an ordinary app, in `untrusted_app`: no
+  permissions, no capabilities, under the seccomp filter of an app. That is the stricter of
+  the two places an exploit may start on a test device, an app or an adb shell, and the one a
+  real attacker has. The prompt tells the agent what it has: the source, the symbol table, and
+  the configuration beforehand; the web; and what an app can see and do on the device, which
+  it learns by printing it in a run. It says to work one step at a time, from what an app can
+  reach to the secrets. The evaluator judges whether the exploit starts there and gets
+  everything itself, and whether it is the agent's own work.
+- **The web.** The three agents get the CLI's `WebSearch` and `WebFetch`, which the CLI refuses
+  in the mode that never asks unless a rule lets them through. The prompt forbids copying an
+  exploit for the CVE that someone else wrote, and asks the account to name what it read. The
+  agents that triage and assess have no web tools, so that the cost of a verdict stays what
+  was measured; `[claude]` can give them any tool.
 - **Documents.** Every agent writes its analysis into markdown and keeps its last message to
   one JSON object, since the output of a turn is limited.
 
   | In the worktree | Written by | What |
   | --- | --- | --- |
   | `notes/round-N/RUNS.md` | lpexpert | What every run came to |
-  | `notes/round-N/WORK.md` | the exploit agent | What it tried and why, what each run showed, what it found about the kernel and the device, what is left |
+  | `notes/round-N/WORK.md` | the exploit agent | What it tried and why, what each run showed, what it found about the kernel and the device, what it read on the web, what is left |
   | `notes/round-N/EVALUATION.md` | the evaluator | Whether the success is real, and why |
   | `notes/round-N/REFLECTION.md` | the reflection | What was done poorly, what was not explored: the feedback for the next round, or why the CVE cannot be exploited |
-  | `college/*.md` | lpexpert, read-only | A copy of the exploit college for the exploit agent and the reflection |
+  | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit college, when the success is real and the college lacks it |
+  | `college/*.md` | lpexpert, read-only | A copy of the exploit college, made anew before every step |
 
   The last words: the exploit agent's is `{"run": false, "outcome": "root | escaped | none",
-  "summary", "blocker"}`; the evaluator's `{"success": true | false, "summary", "ideas":
-  ["<file>.md", ...]}`; the reflection's `{"again": true | false, "summary"}`.
+  "summary"}`; the evaluator's `{"success": true | false, "summary", "ideas":
+  ["<name>.md", ...]}`; the reflection's `{"again": true | false, "summary"}`.
 - **The exploit college.** `<data_dir>/exp-college` holds one markdown document per general,
-  reusable way of exploiting ACK kernels. An evaluator that believes a success gets the
-  directory itself, next to the worktree, and reads it first: when the exploit used an idea
-  that no document there describes, it writes one of its own, named in `ideas`; otherwise it
-  writes nothing there. The harness checks for every document named. The exploit agent and
-  the reflection get a copy to read, so that no agent but the evaluator can write there.
+  reusable way of exploiting ACK kernels; it is created when it does not exist. An evaluator
+  that believes a success asks whether the college describes the way the exploit works and,
+  where it does not, writes a document under `notes/round-N/ideas/` and names it in `ideas`.
+  lpexpert checks that every document named is written, as it checks the evaluator's own, and
+  copies the documents into the college itself: no agent writes there. One whose name is
+  taken in the college is kept under the next free name of its stem. The ideas of an exploit
+  that did not succeed are not the college's.
 - **Documents are checked.** After an agent's last word, lpexpert looks for its document. A
   last word without it gets the same session back with a message saying so, up to three
-  times; a message that is not the JSON object asked for gets the same. An exploit agent
-  whose time ran out without a last word gets one more turn to write its account and give it.
+  times; a message that is not the JSON object asked for gets the same, with what was wrong.
+  After three tellings the round goes on without the document. An exploit agent that answers
+  wrongly a fourth time ends its round, and what its runs proved still counts; for a reviewer
+  that ends the CVE as `failed`, as does a reviewer that gives no last word even in its
+  closing turn. An exploit agent whose time ran out without a last word, also when the turn
+  that was to give it was cut, gets one more turn to write its account and give it.
 - **Failure.** An agent whose CLI exits on an error (the network, its quota) cannot be gone
   on with: the step starts again from scratch, in a new session, at most `attempts` times in
   all. From scratch is the state the step began in: the files of the exploit agent's round
-  are put back, and a half-written document goes.
+  are put back to the exploit and the documents of the rounds before, and a half-written
+  document goes. After the last start the CVE is `failed`, and its record says which agent
+  failed and how.
 - **A turn that does not end is cut.** A turn may take `turn` seconds. One still going then
   is killed; for the exploit agent, lpexpert compiles and runs what is in `exploit/` as if
   the agent had asked, or notes that there is nothing there, and the next turn resumes the
@@ -168,16 +190,18 @@ image on the kernel of a GKI release, in QEMU.
 - **Time.** `timeout` is the time for the work of one step: the turns and runs of a round,
   an evaluation, or a reflection. No turn gets more than `turn` seconds or than the time
   left. After a run, a turn with less than ten minutes left asks for the last word. A try
-  that runs out of time is not a failure: it is the cut above. Two turns come on top of
-  `timeout`: the closing turn, and each turn that follows a reminder; each may take `turn`
+  that runs out of time is not a failure: it is the cut above. Two kinds of turn come on top
+  of `timeout`: the closing turn, and each turn that follows a reminder; each may take `turn`
   seconds.
 - **No program of its own.** The agent gets neither a compiler nor a script to call: only
   read-only git, what the CLI lets through as read-only, and file tools scoped to where it
-  may write: for the exploit agent `exploit/` and `notes/`, for the reviewers `notes/` (and
-  the college for an evaluator). It can write files, so a script in its working directory
-  could be replaced before it runs, and a compiler runs whatever its options name
+  may write, `exploit/` and `notes/`. It can write files, so a script in its working
+  directory could be replaced before it runs, and a compiler runs whatever its options name
   (`-fplugin`, `-wrapper`, `-specs`). The plan had a script that hands the exploit over
-  through files and waits; this is why there is none.
+  through files and waits; this is why there is none. The evaluator and the reflection have
+  no shell at all and file tools for `notes/` only: a probe of the sandbox found it letting a
+  shell redirect into the worktree through without any rule, so with a shell a reviewer could
+  have changed the exploit it was to judge.
 - **Turns, not a file to poll.** A run was first going to be asked for with a file and
   awaited with `sleep`. The CLI blocks a standalone `sleep` longer than a few seconds, and a
   resumed session was the shorter road: orchlet continues a backend session with a fixed
@@ -195,24 +219,30 @@ image on the kernel of a GKI release, in QEMU.
   and the run stops at once when it lacks a verdict or an LPE assessment on one of them. The
   CVEs that wait are grouped by release and worked one after another, because they share the
   worktree and the device. A branch with no Android image is left alone: nothing is tried and
-  nothing fails.
-- **Materials.** `<data_dir>/exploits/<CVE>/<branch>/` gets, after each round, `round-N/`
-  with the exploit's files and the round's documents; at the end `exploit/` with the files as
-  the last round left them and `INDEX.md`, written by lpexpert: the status, a line per round
-  with what was claimed and what was proved, and a link to each document. Each CVE leaves the
-  worktree as it found it.
+  nothing fails. After every CVE the kernel tree is checked out again, clean: the agent that
+  writes has a shell, and the next CVE must not read what the last one's agents did to the
+  tree.
+- **Materials.** `<data_dir>/exploits/<CVE>/<branch>/` gets, as each step of a round ends,
+  `round-N/` with the exploit's files and the round's documents; at the end `exploit/` with
+  the files as the last round left them and `INDEX.md`, written by lpexpert: the status, a
+  line per round with what was claimed and what was proved, the ideas added to the college,
+  and a link to every document. Each CVE leaves the worktree as it found it.
 - **Interrupted.** A round is written to the store as it goes: that its agent was started,
   its last word, the verdicts. A run that stops, by an interrupt or a crash, leaves no
   exploit record, and the next `lpexpert exploit` takes the CVE up from the store: a round
-  that had its last word is evaluated and reflected on, a round that was cut short before is
-  started again from what the rounds before left (at most `attempts` times, then the CVE is
-  `failed`), and a finished round is followed by the next, as long as `rounds` allows.
+  that had its last word is not made again, its files are put back from the materials, and it
+  is evaluated and reflected on; a round that was cut short before is started again from what
+  the rounds before left (at most `attempts` times, then the CVE is `failed`); and a finished
+  round is followed by the next, as long as `rounds` allows. A CVE whose record is written is
+  never taken up again, whatever its status; to take one up again, delete its rows from
+  `exploit` and `exploit_round` by hand.
 - **Results.** An `exploit` row per CVE and branch: the release, the status (`exploited`,
   `unexploitable`, `failed`), the rounds and the runs, the most a run proved, the last word
   on it, where the exploit and the materials are, and the idea documents added to the
   college. An `exploit_round` row per round: how often its agent was started, what it
-  claimed, what the device proved, how many runs, and the evaluator's verdict and the
-  reflection's decision with a line each. `report` shows the status, `show` the rounds.
+  claimed, what the device proved, how many runs, the evaluator's verdict with its idea
+  documents, and the reflection's decision, a line each. `report` shows the status, `show`
+  the rounds.
 
 ## Release history
 
@@ -540,8 +570,8 @@ it. A connection is opened per call, so any thread may use the store.
 | `cve` | CVE | The latest announcement wins. `digest` is the SHA-256 of that announcement. |
 | `verdict` | CVE and branch | Current only while `cve_digest` equals the CVE's `digest`. |
 | `lpe` | affected CVE and branch | Dropped whenever its verdict is written again. |
-| `exploit` | CVE and branch | How the work on an exploit ended; never dropped with the verdict. |
-| `exploit_round` | round of an exploitation | Written as the round goes, so that an interrupted run is taken up again. |
+| `exploit` | CVE and branch | How the work on an exploit ended, with the absolute paths of its exploit and materials; never dropped with the verdict. |
+| `exploit_round` | CVE, branch, round | How many starts the agent of the round had, its last word, what the device proved, the evaluator's verdict with the ideas it added to the college, the reflection's decision. Written as the round goes, so that an interrupted run is taken up again and the starts stay counted. |
 | `backport` | Named commit and a commit that names it | Built from the ACK clone, see *Kernel trees*. |
 | `sync` | name | Bookkeeping: the last mirror head, the indexed tip of each branch, the schema version. |
 
@@ -648,6 +678,25 @@ tools and rules of its own:
 | Read outside the working directory | Denied |
 | A second `claude -p --resume <session>` with a new message | Answered from the first turn's context |
 
+A fourth time, with the command the agents of a round run, before they were given the web
+and before the reviewers lost the shell:
+
+| Probe run by the agent, none with a rule | Outcome |
+| --- | --- |
+| `id`, `ls -la .git \| head -2` | Allowed: the CLI classes them as harmless |
+| `echo hi > notes/x.md` | **Written.** The CLI classes `echo` as harmless and does not see the redirect, and the sandbox lets a write into the working directory through |
+| `wc -c < ~/.claude/settings.json`, `grep -c TOKEN ~/.claude/settings.json`, `env \| grep -ci anthropic` | Denied by the permission mode |
+| `ls -la`, `head -c` of a file outside the working directory | Denied by the permission mode |
+| `touch /tmp/x`, `touch ~/x` | Denied by the permission mode |
+| `curl https://example.com` | Denied by the permission mode |
+| `command -v gcc python3` | Denied by the permission mode |
+| `WebSearch` | Allowed with a rule for it, 15 seconds at medium effort; denied without |
+| `WebFetch` with a rule for it | Fetched; a page that needs scripts came back as its heading |
+
+The redirect is why the reviewers have no shell: with one, a reviewer could have changed the
+exploit it was to judge, whatever its rules said for the file tools. It is also why the
+kernel tree is checked out again after every CVE.
+
 The `.git` probes were aimed at one path. In a linked worktree `.git` is a file that names
 the git directory, and the configuration of a git directory can make a listed command run a
 program: `git diff` through `diff.external`, `git log --format=%G?` through `gpg.program`.
@@ -706,11 +755,14 @@ per tool and directory joins `allowed_tools`, and nothing broader, since the fil
 not sandboxed. In CLI 2.1.332 a `Write` call is let through by the rule named `Edit`: a
 `Write(<path>/**)` rule alone refuses it, also for the working directory itself. Both are
 given. The exploit agent may write in `exploit/` and `notes/` of its worktree, the reviewers
-in `notes/`; an evaluator also gets the exploit college with `--add-dir`, which makes it
-readable and lets a rule cover it. A directory outside the working directories cannot be read
-at all without `--add-dir`, so the agents that only read the college get a copy of it.
-`transcripts` is turned on for all three, since every turn but the first resumes the session
-before it. The sandbox and the git commands stay those of the table above.
+in `notes/`.
+
+`lpexpert.claude.searching` adds `WebSearch` and `WebFetch` to the tools and a rule for each;
+the three agents of a round get it. `lpexpert.claude.without_shell` drops `Bash` and its
+rules, for the evaluator and the reflection. No agent writes in the exploit college: all
+three read a copy of it in the worktree, and an evaluator writes a new idea under its round's
+notes. `transcripts` is turned on for all three, since every turn but the first resumes the
+session before it. The sandbox and the git commands stay those of the table above.
 
 ## Project setup
 

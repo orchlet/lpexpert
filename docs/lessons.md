@@ -145,3 +145,17 @@
 - Verify a failure path with the failure. "The guest went away, its console ends with:" had
   never seen a guest go away: the console it read was the serial shell's, which carries no
   kernel message, and the first real report ended with nothing at all.
+- A rule that scopes one tool does not scope the others. A reviewer's file tools were limited
+  to one directory, and its shell let it write anywhere in the worktree without any rule: the
+  CLI classes a command as harmless without seeing its redirect, and the sandbox lets a write
+  into the working directory through. Give an agent no tool it has no use for, and probe the
+  command of each role as the code builds it, not one built by hand.
+- A probe launched by hand is not the probe of the code. One run without the working
+  directory the backend sets asked for writes outside the rules, and they were refused: it
+  read as the rules failing for two probes. Build the command with the code and run that.
+- The end of a path is where a test starts from nothing. The page that gathers a CVE's
+  materials was written for a CVE that had rounds; the first to fail before any round had no
+  directory for it, and only a test that began from what a stopped run leaves found it.
+- A cut that is only a cut. A turn that ran out of time was the end of a round with nothing
+  said; the turn asked for its last word and was cut in the middle of writing it. When the
+  time of a step is up, give the agent the turn that was meant to end it.
