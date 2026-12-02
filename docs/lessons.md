@@ -52,6 +52,17 @@
 - A site can change the shape of what it serves within hours: the GKI release list came as
   JSON in the morning and wrapped in its page later, with the same URL and status. Find the
   data by what marks it, and keep a sample of each shape in a test.
+- A walk multiplies a lookup. Where a commit lands was worked out again for every release of
+  every CVE, two million queries, with an uncached `git show` at each step; 300 CVEs looked
+  instant in a profile and 20,000 crawled for minutes. Profile at the full size before trusting
+  a loop, and cache what it asks for again and again.
+- `set - dict.keys()` builds a set of every key first. With 110,000 cached spellings that cost
+  more than the lookup itself; test membership element by element.
+- A module rewritten in one go lost two details a diff would have shown, a table alias and the
+  default of `min()`, and the tests caught both. Run them after each rewrite, not after the
+  batch.
+- `pkill -f` ended the shell that ran it, twice: the pattern was in that shell's own command
+  line. Kill by the pid a program has written down.
 - Two definitions that both fit make a rating wander between runs. "Reachable by privileged
   code only" sat under none while "only with access an app lacks" sat under low, so one CVE
   came out either way; separate ratings by one question at a time.

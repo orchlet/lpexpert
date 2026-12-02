@@ -11,6 +11,12 @@ Newest first.
   in the database; stop when a listed tag is not in the clone at the commit the list names.
   The site served the list as JSON in the morning and as the page that shows it an hour
   later, so both shapes are read.
+- Judge a branch release by release. A CVE is judged on the release before the first one that
+  carries the whole fix, or on the newest one; a judgment that a release is not affected is
+  checked against every older release. The verdict names the revision it was made on, the last
+  affected release, and the first fixed one, and what an agent decided about a release is kept
+  so that it holds wherever the code, the listed commits, and the cited configuration are the
+  same. The agents of a branch work on one release at a time in the branch's worktree.
 
 ## 2026-12-01
 

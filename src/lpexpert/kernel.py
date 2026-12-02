@@ -1,8 +1,10 @@
-"""The ACK clone, one worktree per branch, and what each branch's history carries."""
+"""The ACK clone, one worktree per branch, and what each branch's history holds at each release."""
 
 import logging
 import re
+import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from os import PathLike
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from .store import Release, Store
 logger = logging.getLogger(__name__)
 
 GKI_CONFIG = "arch/arm64/configs/gki_defconfig"
+# Paths per lookup: git takes them on stdin, and this many keep one call short.
+LOOKUPS = 5000
 
 _HASH = re.compile(r"(?<![0-9a-z])[0-9a-f]{11,40}(?![0-9a-z])", re.ASCII)
 _BACKPORT = re.compile(r"(?:commit |Upstream commit )([0-9a-f]{11,40})(?= upstream|\)| ?\])")
@@ -32,6 +36,38 @@ class KernelSettings(BaseModel):
         "android16-6.12-2026-09",
         "android17-6.18-2026-09",
     )
+
+
+@dataclass(frozen=True)
+class Landing:
+    """Where the history of a branch first has a commit an announcement lists.
+
+    ``carried`` is the index of the first revision that has the commit, itself or as a
+    backport, and ``carrier`` the commit there. ``cited`` is the same for a commit that only
+    names it. An index past the last revision means the branch has neither.
+    """
+
+    carried: int
+    carrier: str | None
+    cited: int
+    citer: str | None
+
+
+@dataclass(frozen=True)
+class Scene:
+    """A CVE's affected files and listed commits as one revision of a branch has them.
+
+    ``files`` holds the blob of each affected file, None where the revision has no such file.
+    ``carried`` and ``cited`` say, for each listed commit, whether the revision has it.
+    """
+
+    files: tuple[str | None, ...]
+    carried: tuple[bool, ...]
+    cited: tuple[bool, ...]
+
+    def same(self, other: Scene) -> bool:
+        """Whether the two revisions show the same affected code and the same listed commits."""
+        return self.files == other.files and self.carried == other.carried
 
 
 def _named(message: str) -> Iterator[tuple[str, bool]]:
@@ -75,72 +111,68 @@ def _settings(text: str) -> dict[str, str]:
 
 
 class Branch:
-    """One branch as it stands: its worktree, its version, and the upstream commits it carries."""
+    """One branch as a line of revisions, its releases from the oldest on, and what its history
+    holds at each of them.
+
+    A branch that has no release has its tip as the only revision.
+    """
 
     def __init__(self, trees: KernelTrees, name: str) -> None:
-        repository = trees.repository
         self.name = name
         self.worktree = trees.worktree(name)
-        self.version = trees.version(name)
-        self.blobs = trees.blobs(name)
-        self._repository = repository
-        self._commits = set(run_git("rev-list", name, repo=repository).stdout.split())
-        self._named: dict[str, list[tuple[str, str, bool]]] = {}
-        for upstream, commit, backport in trees.store.backports():
-            if commit.encode() in self._commits:
-                self._named.setdefault(upstream[:11], []).append((upstream, commit, backport))
+        self.releases = trees.store.releases(name)
+        tip = git("rev-parse", name, repo=trees.repository).strip()
+        self.revisions = self.releases or [Release(name, "", tip, 0)]
+        self._trees = trees
 
-    def carriers(self, commits: Iterable[str]) -> dict[str, str]:
-        """Map each commit, spelled as an announcement spells it, to the commit carrying it.
+    def index(self, revision: str) -> int:
+        """Where a release tag, or the name of the branch, sits among the revisions."""
+        return next(i for i, release in enumerate(self.revisions) if release.tag == revision)
 
-        A branch carries a commit with itself or with a backport of it. Commits the branch
-        lacks are left out.
-        """
-        return self._carrying(commits, backports_only=True)
+    def landing(self, commits: Sequence[str]) -> dict[str, Landing]:
+        return self._trees.landing(self, commits)
 
-    def citations(self, commits: Iterable[str]) -> dict[str, str]:
-        """The same, counting a commit of the branch that only cites the commit as well."""
-        return self._carrying(commits, backports_only=False)
-
-    def _carrying(self, commits: Iterable[str], *, backports_only: bool) -> dict[str, str]:
-        spellings = sorted(set(commits))
-        full = self._full([spelling for spelling in spellings if len(spelling) < 40])
-        carried: dict[str, str] = {}
-        for spelling in spellings:
-            commit = spelling if len(spelling) == 40 else full.get(spelling)
-            if commit is not None and commit.encode() in self._commits:
-                carried[spelling] = commit
-            elif (namer := self._named_by(spelling, backports_only)) is not None:
-                carried[spelling] = namer
-        return carried
-
-    def _full(self, spellings: Sequence[str]) -> dict[str, str]:
-        """Full hashes of abbreviated spellings that name a commit of the clone."""
-        request = "".join(f"{spelling}\n" for spelling in spellings).encode()
-        answer = git_bytes(
-            "cat-file",
-            "--batch-check=%(objectname) %(objecttype)",
-            repo=self._repository,
-            data=request,
-        ).stdout.decode()
-        full: dict[str, str] = {}
-        for spelling, line in zip(spellings, answer.splitlines(), strict=True):
-            name, _, kind = line.partition(" ")
-            if kind == "commit":
-                full[spelling] = name
-        return full
-
-    def _named_by(self, spelling: str, backports_only: bool) -> str | None:
-        """A commit of the branch that names ``spelling``, as a backport of it or at all."""
-        return next(
-            (
-                commit
-                for upstream, commit, backport in self._named.get(spelling[:11], ())
-                if (backport or not backports_only)
-                and (spelling.startswith(upstream) or upstream.startswith(spelling))
-            ),
-            None,
+    def scene(self, index: int, files: Sequence[str], commits: Sequence[str]) -> Scene:
+        """A CVE's affected files and listed commits as revision ``index`` has them."""
+        landings = self.landing(commits)
+        return Scene(
+            tuple(self._trees.blobs_at(self.revisions[index].commit, files).values()),
+            tuple(landings[commit].carried <= index for commit in commits),
+            tuple(landings[commit].cited <= index for commit in commits),
         )
+
+    def prefetch(self, wanted: Iterable[tuple[int, Sequence[str]]]) -> None:
+        """Look up, for each ``(revision index, files)``, the files at that revision and at every
+        older one, in as few git calls as can be."""
+        paths: list[set[str]] = [set() for _ in self.revisions]
+        for newest, files in wanted:
+            for index in range(newest + 1):
+                paths[index].update(files)
+        for index, some in enumerate(paths):
+            self._trees.blobs_at(self.revisions[index].commit, some)
+
+    def version(self, index: int) -> str:
+        """The kernel version the revision builds, such as ``6.12.38``."""
+        return self._trees.version(self.revisions[index].commit)
+
+    def config_text(self, index: int) -> str:
+        return self._trees.config_text(self.revisions[index].commit)
+
+    def config(self, index: int) -> dict[str, str]:
+        """The values the GKI configuration assigns at the revision."""
+        return self._trees.config(self.revisions[index].commit)
+
+    def checkout(self, index: int) -> None:
+        """Put the branch's worktree at the revision, without what was done in it before."""
+        git(
+            "checkout",
+            "--quiet",
+            "--force",
+            "--detach",
+            self.revisions[index].commit,
+            repo=self.worktree,
+        )
+        git("clean", "-fdxq", repo=self.worktree)
 
 
 class KernelTrees:
@@ -150,48 +182,144 @@ class KernelTrees:
         self.repository = Path(root) / "common.git"
         self.settings = settings
         self.store = store
-        self._blobs: dict[str, dict[str, str]] = {}
+        self._blobs: dict[str, dict[str, str | None]] = {}
         self._configs: dict[str, dict[str, str]] = {}
         self._config_texts: dict[str, str] = {}
+        self._hashes: dict[str, str] = {}
+        self._versions: dict[str, str] = {}
+        self._namers: dict[str, list[tuple[str, str, bool]]] = {}
+        self._landed: dict[str, dict[str, Landing]] = {}
+        self._arrived: dict[str, dict[str, int]] = {}
 
     def worktree(self, branch: str) -> Path:
         return self.repository.parent / branch
 
-    def blobs(self, name: str) -> dict[str, str]:
-        """The blob of every file at the tip of branch ``name``."""
-        if name not in self._blobs:
-            listing = git(
-                "ls-tree",
-                "-r",
-                "-z",
-                "--format=%(objectname)%x09%(path)",
-                name,
+    def blobs_at(self, commit: str, paths: Iterable[str]) -> dict[str, str | None]:
+        """The blob of each path at ``commit``, in the order given; None where it is no file."""
+        known = self._blobs.setdefault(commit, {})
+        wanted = {path for path in paths if path not in known}
+        some = sorted(wanted)
+        for at in range(0, len(some), LOOKUPS):
+            batch = some[at : at + LOOKUPS]
+            request = "".join(f"{commit}:{path}\n" for path in batch).encode()
+            answer = git_bytes(
+                "cat-file",
+                "--batch-check=%(objectname) %(objecttype)",
                 repo=self.repository,
+                data=request,
+            ).stdout
+            for path, line in zip(batch, answer.decode().splitlines(), strict=True):
+                name, _, kind = line.partition(" ")
+                known[path] = sys.intern(name) if kind == "blob" else None
+        return {path: known[path] for path in paths}
+
+    def full(self, spellings: Sequence[str]) -> dict[str, str]:
+        """Full hashes of abbreviated spellings that name a commit of the clone."""
+        missing = [spelling for spelling in spellings if spelling not in self._hashes]
+        if missing:
+            request = "".join(f"{spelling}\n" for spelling in missing).encode()
+            answer = git_bytes(
+                "cat-file",
+                "--batch-check=%(objectname) %(objecttype)",
+                repo=self.repository,
+                data=request,
+            ).stdout
+            for spelling, line in zip(missing, answer.decode().splitlines(), strict=True):
+                name, _, kind = line.partition(" ")
+                if kind == "commit":
+                    self._hashes[spelling] = name
+        return {
+            spelling: self._hashes[spelling] for spelling in spellings if spelling in self._hashes
+        }
+
+    def landing(self, branch: Branch, commits: Sequence[str]) -> dict[str, Landing]:
+        """Where each commit, spelled as an announcement spells it, first is in the history of
+        ``branch``; each spelling is looked up once, for as long as the clone stands still.
+
+        A branch has a commit with itself or with a backport of it, and the oldest release
+        that does is where it lands.
+        """
+        known = self._landed.setdefault(branch.name, {})
+        fresh = sorted(spelling for spelling in set(commits) if spelling not in known)
+        if fresh:
+            found = self.arrivals(branch)
+            nowhere = len(branch.revisions)
+            full = self.full([spelling for spelling in fresh if len(spelling) < 40])
+            for spelling in fresh:
+                itself = full.get(spelling, spelling)
+                copies: list[tuple[int, str | None]] = []
+                mentions: list[tuple[int, str | None]] = []
+                if itself in found:
+                    copies.append((found[itself], itself))
+                for upstream, commit, backport in self.namers(spelling[:11]):
+                    if commit in found and (
+                        spelling.startswith(upstream) or upstream.startswith(spelling)
+                    ):
+                        (copies if backport else mentions).append((found[commit], commit))
+                here = min(copies, default=(nowhere, None))
+                there = min(mentions, default=(nowhere, None))
+                known[spelling] = Landing(*here, *there)
+        return {spelling: known[spelling] for spelling in commits}
+
+    def namers(self, prefix: str) -> list[tuple[str, str, bool]]:
+        """The commits whose message names a commit spelled ``prefix*``, asked of the store once
+        per prefix."""
+        if prefix not in self._namers:
+            self._namers[prefix] = self.store.namers(prefix)
+        return self._namers[prefix]
+
+    def arrivals(self, branch: Branch) -> dict[str, int]:
+        """For each commit a branch's history can be asked about: the index of the first revision
+        that has it.
+
+        That is every commit the branch has that names another, that another names in full, or
+        that an announcement lists, spelled in full. Computing this reads the whole history of
+        the branch once; the commits after the oldest release are few, and the oldest release
+        itself has more than a million.
+        """
+        if branch.name not in self._arrived:
+            spelled = self.store.watched()
+            full = self.full(sorted(spelling for spelling in spelled if len(spelling) < 40))
+            wanted = {
+                commit.encode()
+                for commit in (*full.values(), *(s for s in spelled if len(s) == 40))
+            }
+            first: dict[str, int] = {}
+            older: list[str] = []
+            for index, release in enumerate(branch.revisions):
+                found = run_git("rev-list", release.commit, *older, repo=self.repository)
+                for commit in found.stdout.split():
+                    if commit in wanted:
+                        first.setdefault(commit.decode(), index)
+                older = [f"^{release.commit}"]
+            self._arrived[branch.name] = first
+        return self._arrived[branch.name]
+
+    def config_text(self, revision: str) -> str:
+        """The GKI configuration file as a revision of the clone has it."""
+        if revision not in self._config_texts:
+            self._config_texts[revision] = git(
+                "show", f"{revision}:{GKI_CONFIG}", repo=self.repository
             )
-            self._blobs[name] = dict(
-                entry.split("\t", 1)[::-1] for entry in listing.split("\0") if entry
+        return self._config_texts[revision]
+
+    def config(self, revision: str) -> dict[str, str]:
+        """The values the GKI configuration assigns at a revision."""
+        if revision not in self._configs:
+            self._configs[revision] = _settings(self.config_text(revision))
+        return self._configs[revision]
+
+    def version(self, revision: str) -> str:
+        """The kernel version a revision builds, such as ``6.12.38``."""
+        if revision not in self._versions:
+            fields = dict(
+                _VERSION.findall(git("show", f"{revision}:Makefile", repo=self.repository))
             )
-        return self._blobs[name]
-
-    def config_text(self, name: str) -> str:
-        """The GKI configuration file of branch ``name`` as the tree has it."""
-        if name not in self._config_texts:
-            self._config_texts[name] = git("show", f"{name}:{GKI_CONFIG}", repo=self.repository)
-        return self._config_texts[name]
-
-    def config(self, name: str) -> dict[str, str]:
-        """The values the GKI configuration of branch ``name`` assigns."""
-        if name not in self._configs:
-            self._configs[name] = _settings(self.config_text(name))
-        return self._configs[name]
-
-    def version(self, branch: str) -> str:
-        """The kernel version the branch builds, such as ``6.12.38``."""
-        fields = dict(_VERSION.findall(git("show", f"{branch}:Makefile", repo=self.repository)))
-        numbers = [fields["VERSION"], fields["PATCHLEVEL"]]
-        if fields["SUBLEVEL"]:
-            numbers.append(fields["SUBLEVEL"])
-        return ".".join(numbers) + fields["EXTRAVERSION"]
+            numbers = [fields["VERSION"], fields["PATCHLEVEL"]]
+            if fields["SUBLEVEL"]:
+                numbers.append(fields["SUBLEVEL"])
+            self._versions[revision] = ".".join(numbers) + fields["EXTRAVERSION"]
+        return self._versions[revision]
 
     def branch(self, name: str) -> Branch:
         return Branch(self, name)
@@ -199,6 +327,7 @@ class KernelTrees:
     def update(self) -> None:
         """Fetch the configured branches, read their release lists, reset their worktrees to the
         tips, index new commits."""
+        self._forget()
         self._fetch()
         git(
             "commit-graph", "write", "--no-progress", "--split", "--reachable", repo=self.repository
@@ -226,6 +355,17 @@ class KernelTrees:
                 )
             self._index(branch)
             logger.info("ACK %s: Linux %s", branch, self.version(branch))
+
+    def _forget(self) -> None:
+        """Drop what was looked up in the clone as it was."""
+        self._blobs.clear()
+        self._configs.clear()
+        self._config_texts.clear()
+        self._hashes.clear()
+        self._versions.clear()
+        self._namers.clear()
+        self._landed.clear()
+        self._arrived.clear()
 
     def _releases(self, branch: str, releases: Sequence[Release]) -> None:
         """Check the published releases of ``branch`` against the clone and keep them.

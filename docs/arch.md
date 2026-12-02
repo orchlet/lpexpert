@@ -117,6 +117,12 @@ that is, is the last release without the fix. The verdict is made there, on that
 and not on the tip. When the first release of a branch already carries the fix, no release
 was ever affected.
 
+A judgment that a release is not affected says nothing about an older one with other code, so
+it is checked against every older release: where the affected files, the configuration it
+cites, and the commits the announcement lists are the same, it holds, and where they differ,
+the older release is judged too. That is what makes the verdict say whether the branch was
+ever affected and not only whether its newest release is.
+
 On that release the history settles a triage without an agent in one more case: the bug was
 introduced in a series later than the branch's, none of the affected files is in the
 release, and no commit of the release carries or cites a commit that introduced the bug.
@@ -125,10 +131,10 @@ The last two conditions matter because ACK backports features from later series.
 Everything else goes to an agent: the GKI configuration may not build the code, the code
 may be here only through a backport, or the fix of another series may be only half here.
 
-A verdict is made for one revision and holds for another, a release of another branch or an
-older release of the same branch, when every affected file has the same content in both and
-every configuration value the verdict cites is the same. The verdict has to rest on that
-alone, and on commits the announcement lists, which the history treats alike everywhere.
+A judgment is made for one revision and holds for another, a release of another branch or an
+older release of the same branch, when every affected file has the same content in both,
+every configuration value the judgment cites is the same, and the commits the announcement
+lists are in both or in neither. A judgment that reasons about any other commit is made anew.
 The same code under the same configuration is affected the same way. This is also what
 keeps a verdict when a new release comes out: a release changes few files, so most verdicts
 hold for it without an agent.
@@ -158,8 +164,13 @@ from and to the branch, names the revision it was made on, the last affected rel
 the first release that carries the fix. It is redone when the record changes and when the
 last release without the fix moves: an affected verdict made on the newest release is
 looked at again when the next release comes out without the fix. A release does not change
-after it is published, so nothing else re-opens a verdict. Writing a verdict drops the LPE
-assessment of the one it replaces.
+after it is published, so nothing else re-opens a verdict.
+
+What an agent decided about one release is kept on its own, by CVE, branch, and release. It
+outlives the verdict it went into: it is what lets the next run place a verdict without asking
+again, on that release and wherever it holds. An LPE assessment belongs to the release it was
+made for. It is taken over for another release, or another branch, when what it rests on is
+the same there, and made anew otherwise.
 
 A verdict records who made it: the history, an agent, or an agent on another revision. An
 affected verdict whose LPE assessment is missing, because its run stopped or the assessment

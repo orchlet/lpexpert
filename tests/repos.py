@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from lpexpert.store import number
+from lpexpert.store import Announcement, Fix, number
 
 IDENTITY = ("-c", "user.name=tests", "-c", "user.email=tests@example.invalid")
 
@@ -77,7 +77,6 @@ def ack_like(path: Path, branch: str = "b1") -> dict[str, str]:
     run(source, "tag", "b2_r2", backport)
     run(source, "checkout", "-q", branch)
     run(source, "branch", "elsewhere", "b1_r1")
-    run(source, "tag", "elsewhere_r1")
     run(source, "tag", "b1_r2", fix)
     return {"root": root, "fix": fix, "followup": followup, "backport": backport}
 
@@ -105,3 +104,18 @@ def release_lists(directory: Path, source: Path, *branches: str) -> str:
         name = f"gki-{branch}-release-builds.json"
         (directory / name).write_text(json.dumps(document, indent=2))
     return f"file://{directory}/gki-{{series}}-release-builds.json"
+
+
+def announcing(*commits: str) -> Announcement:
+    """An announcement that names ``commits`` as the ones that fixed the bug."""
+    return Announcement(
+        id="CVE-2026-0001",
+        rejected=False,
+        title="net: a bug",
+        description="A bug is fixed.",
+        fixes=tuple(Fix(None, None, "6.1.5", commit) for commit in commits),
+        files=("a.c",),
+        message_id="<1@lists.linux.dev>",
+        date="2026-11-01",
+        digest="1",
+    )

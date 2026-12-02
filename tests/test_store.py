@@ -10,8 +10,10 @@ from lpexpert.store import (
     Announcement,
     Evidence,
     Fix,
+    Judgment,
     LpeFindings,
     LpeRecord,
+    Release,
     Status,
     Store,
     Triage,
@@ -33,14 +35,26 @@ def announcement(cve_id: str, digest: str = "digest-1") -> Announcement:
     )
 
 
-def verdict(cve_id: str, branch: str, status: Status, digest: str = "digest-1") -> VerdictRecord:
+def triage(status: Status, note: str = "") -> Triage:
     reason = "fixed" if status == NOT_AFFECTED else None
+    return Triage(
+        status,
+        reason,
+        "high",
+        f"{status} on the branch{note}",
+        [Evidence("commit", "bbb", f"the fix{note}")],
+    )
+
+
+def verdict(cve_id: str, branch: str, status: Status, digest: str = "digest-1") -> VerdictRecord:
+    affected = status == AFFECTED
     return VerdictRecord(
         cve_id=cve_id,
         branch=branch,
-        triage=Triage(
-            status, reason, "high", f"{status} on {branch}", [Evidence("commit", "bbb", "the fix")]
-        ),
+        triage=triage(status),
+        revision="branch-r1",
+        last_affected="branch-r1" if affected else None,
+        fixed="branch-r2" if status == NOT_AFFECTED else None,
         decided_by="git",
         cve_digest=digest,
         session_id=None,
@@ -67,41 +81,57 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(stored, second)
 
     def test_a_verdict_holds_until_the_cve_record_changes(self):
-        cve = announcement("CVE-2026-0001")
-        self.store.save_announcements([cve])
-        self.store.save_verdict(verdict(cve.id, "branch-a", NOT_AFFECTED))
+        cve, other = announcement("CVE-2026-0001"), announcement("CVE-2026-0002")
+        self.store.save_announcements([cve, other])
+        record = verdict(cve.id, "branch-a", NOT_AFFECTED)
+        also = verdict(other.id, "branch-a", AFFECTED)
+        self.store.save_verdict(record)
+        self.store.save_verdict(also)
+        self.assertEqual(self.store.verdict(cve.id, "branch-a"), record)
+        self.assertEqual(self.store.verdicts("branch-a"), {cve.id: record, other.id: also})
+        self.assertEqual(self.store.verdicts("branch-b"), {})
         self.assertEqual(self.store.pending("branch-a"), [])
-        self.assertEqual(self.store.pending("branch-b"), [cve])
+        self.assertEqual(self.store.pending("branch-b"), [cve, other])
         changed = announcement(cve.id, digest="digest-2")
         self.store.save_announcements([changed])
+        self.assertEqual(self.store.verdict(cve.id, "branch-a"), None)
+        self.assertEqual(self.store.verdicts("branch-a"), {other.id: also})
         self.assertEqual(self.store.pending("branch-a"), [changed])
-        self.assertEqual(self.store.unsettled("branch-a"), [])
 
-    def test_affected_and_uncertain_verdicts_stay_open_to_new_commits(self):
-        self.store.save_announcements(
-            [announcement("CVE-2026-0001"), announcement("CVE-2026-0002")]
-        )
-        self.store.save_verdict(verdict("CVE-2026-0001", "branch-a", AFFECTED))
-        self.store.save_verdict(verdict("CVE-2026-0002", "branch-a", UNCERTAIN))
-        self.store.save_verdict(verdict("CVE-2026-0002", "branch-b", NOT_AFFECTED))
-        self.assertEqual(
-            [cve.id for cve in self.store.unsettled("branch-a")], ["CVE-2026-0001", "CVE-2026-0002"]
-        )
-        self.assertEqual(self.store.unsettled("branch-b"), [])
-        self.assertEqual(len(self.store.pending("branch-a")), 0)
-
-    def test_a_new_verdict_drops_the_lpe_assessment_of_the_old_one(self):
+    def test_a_judgment_belongs_to_one_release_and_falls_with_the_record_it_was_made_from(self):
         cve = announcement("CVE-2026-0001")
         self.store.save_announcements([cve])
-        self.store.save_verdict(verdict(cve.id, "branch-a", AFFECTED))
-        self.store.save_lpe(
-            LpeRecord(
-                cve.id, "branch-a", LpeFindings("low", "hard to reach", "none", [], []), None, "t1"
-            )
+        first = Judgment(cve.id, "branch-a", "branch-r1", triage(AFFECTED), cve.digest, "s", "t")
+        second = Judgment(
+            cve.id, "branch-a", "branch-r2", triage(NOT_AFFECTED), cve.digest, "s", "t"
         )
-        self.assertEqual([row.potential for row in self.store.attention(["branch-a"])], ["low"])
-        self.store.save_verdict(verdict(cve.id, "branch-a", AFFECTED))
-        self.assertEqual([row.potential for row in self.store.attention(["branch-a"])], [None])
+        self.store.save_judgment(first)
+        self.store.save_judgment(second)
+        self.assertEqual(
+            self.store.judgments("branch-a"),
+            {(cve.id, "branch-r1"): first, (cve.id, "branch-r2"): second},
+        )
+        self.store.save_judgment(replace(second, triage=triage(UNCERTAIN)))
+        self.assertEqual(
+            self.store.judgments("branch-a")[(cve.id, "branch-r2")].triage.status, "uncertain"
+        )
+        self.store.save_announcements([replace(cve, digest="digest-2")])
+        self.assertEqual(self.store.judgments("branch-a"), {})
+
+    def test_an_assessment_names_the_release_it_was_made_for(self):
+        cve = announcement("CVE-2026-0001")
+        self.store.save_announcements([cve])
+        findings = LpeFindings("low", "hard to reach", "none", ["CFI"], [])
+        first = LpeRecord(cve.id, "branch-a", "branch-r1", findings, None, "t1")
+        self.store.save_lpe(first)
+        self.assertEqual(self.store.lpes("branch-a"), {cve.id: first})
+        self.assertEqual(self.store.lpe(cve.id, "branch-a"), first)
+        self.assertEqual(self.store.lpe(cve.id, "branch-b"), None)
+        moved = replace(first, revision="branch-r2")
+        self.store.save_lpe(moved)
+        self.assertEqual(self.store.lpes("branch-a"), {cve.id: moved})
+        self.store.drop_lpe(cve.id, "branch-a")
+        self.assertEqual(self.store.lpes("branch-a"), {})
 
     def test_an_affected_verdict_stays_open_until_it_has_an_assessment(self):
         first, second = announcement("CVE-2026-0001"), announcement("CVE-2026-0002", "digest-2")
@@ -112,10 +142,39 @@ class StoreTests(unittest.TestCase):
         self.assertEqual([cve.id for cve in self.store.unassessed("branch-a")], ["CVE-2026-0001"])
         self.store.save_lpe(
             LpeRecord(
-                first.id, "branch-a", LpeFindings("low", "hard to reach", "none", [], []), None, "t"
+                first.id,
+                "branch-a",
+                "branch-r1",
+                LpeFindings("low", "hard to reach", "none", [], []),
+                None,
+                "t",
             )
         )
         self.assertEqual(self.store.unassessed("branch-a"), [])
+
+    def test_releases_are_kept_per_branch_oldest_first_and_follow_the_list(self):
+        second = Release("branch-a_r2", "2026-11-02", "a" * 40, 1002)
+        tenth = Release("branch-a_r10", "2026-11-10", "b" * 40, 1010)
+        eleventh = Release("branch-a_r11", "2026-11-11", "c" * 40, 1011)
+        self.store.save_releases("branch-a", [tenth, second])
+        self.assertEqual(self.store.releases("branch-a"), [second, tenth])
+        self.store.save_releases("branch-a", [eleventh])
+        self.assertEqual(self.store.releases("branch-a"), [eleventh])
+        self.assertEqual(self.store.releases("branch-b"), [])
+
+    def test_the_commits_that_name_a_commit_are_found_by_how_it_is_spelled(self):
+        upstream = "aaaa111122223333" + "0" * 24
+        rows = [(upstream, "b" * 40, True), (upstream, "c" * 40, False)]
+        self.store.save_backports(rows)
+        self.store.save_backports([("dddd0000", "e" * 40, True), rows[0]])
+        self.assertEqual(self.store.namers("aaaa11112222"), rows)
+        self.assertEqual(self.store.namers("ffff"), [])
+        self.assertEqual(self.store.backports(), [*rows, ("dddd0000", "e" * 40, True)])
+        self.store.save_announcements([announcement("CVE-2026-0001")])
+        self.assertEqual(
+            self.store.watched(),
+            {"b" * 40, "c" * 40, "e" * 40, upstream, "aaa", "bbb"},
+        )
 
     def test_the_report_lists_affected_and_uncertain_cves_with_the_lpe_result(self):
         first, second, third = (announcement(f"CVE-2026-{number:04d}") for number in (1, 2, 3))
@@ -129,6 +188,7 @@ class StoreTests(unittest.TestCase):
             LpeRecord(
                 first.id,
                 "branch-a",
+                "branch-r1",
                 LpeFindings("low", "hard to reach", "none", ["CFI"], []),
                 None,
                 "t",
@@ -136,19 +196,26 @@ class StoreTests(unittest.TestCase):
         )
         branches = ["branch-a", "branch-b"]
 
-        def listed() -> list[tuple[str, str, Status, str | None]]:
+        def listed() -> list[tuple[str, str, Status, str | None, str | None, str | None]]:
             return [
-                (row.cve_id, row.branch, row.status, row.potential)
+                (
+                    row.cve_id,
+                    row.branch,
+                    row.status,
+                    row.potential,
+                    row.last_affected,
+                    row.fixed,
+                )
                 for row in self.store.attention(branches)
             ]
 
         self.assertEqual(
             listed(),
             [
-                ("CVE-2026-0001", "branch-a", AFFECTED, "low"),
-                ("CVE-2026-0001", "branch-b", AFFECTED, None),
-                ("CVE-2026-0002", "branch-a", AFFECTED, None),
-                ("CVE-2026-0003", "branch-b", UNCERTAIN, None),
+                ("CVE-2026-0001", "branch-a", AFFECTED, "low", "branch-r1", None),
+                ("CVE-2026-0001", "branch-b", AFFECTED, None, "branch-r1", None),
+                ("CVE-2026-0002", "branch-a", AFFECTED, None, "branch-r1", None),
+                ("CVE-2026-0003", "branch-b", UNCERTAIN, None, None, None),
             ],
         )
         self.assertEqual(

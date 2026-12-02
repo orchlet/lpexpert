@@ -52,7 +52,7 @@ class Evidence:
 
 @dataclass(frozen=True)
 class Triage:
-    """Whether one branch carries the bug, and why the agent thinks so."""
+    """Whether a kernel carries the bug, and why the agent thinks so."""
 
     status: Status
     reason: Reason | None
@@ -63,24 +63,13 @@ class Triage:
 
 @dataclass(frozen=True)
 class LpeFindings:
-    """What an unprivileged local attacker could make of the bug on one branch."""
+    """What an unprivileged local attacker could make of the bug on one kernel."""
 
     potential: Potential
     summary: str
     preconditions: str
     mitigations: list[str]
     evidence: list[Evidence]
-
-
-@dataclass(frozen=True)
-class VerdictRecord:
-    cve_id: str
-    branch: str
-    triage: Triage
-    decided_by: str
-    cve_digest: str
-    session_id: str | None
-    created_at: str
 
 
 @dataclass(frozen=True)
@@ -94,9 +83,46 @@ class Release:
 
 
 @dataclass(frozen=True)
-class LpeRecord:
+class Judgment:
+    """What an agent decided about one CVE on one revision of a branch."""
+
     cve_id: str
     branch: str
+    revision: str
+    triage: Triage
+    cve_digest: str
+    session_id: str | None
+    created_at: str
+
+
+@dataclass(frozen=True)
+class VerdictRecord:
+    """Whether a branch was ever affected by a CVE, as judged on one revision.
+
+    ``revision`` is the release the verdict was made on. ``last_affected`` is the last release
+    that carries the bug and ``fixed`` the first one that does not, which makes the verdict:
+    an affected verdict is made on the release it names as the last affected one.
+    """
+
+    cve_id: str
+    branch: str
+    triage: Triage
+    revision: str
+    last_affected: str | None
+    fixed: str | None
+    decided_by: str
+    cve_digest: str
+    session_id: str | None
+    created_at: str
+
+
+@dataclass(frozen=True)
+class LpeRecord:
+    """An LPE assessment, made for one release of a branch."""
+
+    cve_id: str
+    branch: str
+    revision: str
     findings: LpeFindings
     session_id: str | None
     created_at: str
@@ -112,6 +138,8 @@ class ReportRow:
     status: Status
     summary: str
     potential: Potential | None
+    last_affected: str | None
+    fixed: str | None
 
 
 SCHEMA = """
@@ -126,6 +154,27 @@ CREATE TABLE IF NOT EXISTS cve (
     date TEXT NOT NULL,
     digest TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS release (
+    branch TEXT NOT NULL,
+    tag TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    build INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS judgment (
+    cve_id TEXT NOT NULL REFERENCES cve(id),
+    branch TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reason TEXT,
+    confidence TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    evidence TEXT NOT NULL,
+    cve_digest TEXT NOT NULL,
+    session_id TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (cve_id, branch, revision)
+);
 CREATE TABLE IF NOT EXISTS verdict (
     cve_id TEXT NOT NULL REFERENCES cve(id),
     branch TEXT NOT NULL,
@@ -134,6 +183,9 @@ CREATE TABLE IF NOT EXISTS verdict (
     confidence TEXT NOT NULL,
     summary TEXT NOT NULL,
     evidence TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    last_affected TEXT,
+    fixed TEXT,
     decided_by TEXT NOT NULL,
     cve_digest TEXT NOT NULL,
     session_id TEXT,
@@ -143,6 +195,7 @@ CREATE TABLE IF NOT EXISTS verdict (
 CREATE TABLE IF NOT EXISTS lpe (
     cve_id TEXT NOT NULL,
     branch TEXT NOT NULL,
+    revision TEXT NOT NULL,
     potential TEXT NOT NULL,
     summary TEXT NOT NULL,
     preconditions TEXT NOT NULL,
@@ -151,13 +204,6 @@ CREATE TABLE IF NOT EXISTS lpe (
     session_id TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (cve_id, branch)
-);
-CREATE TABLE IF NOT EXISTS release (
-    branch TEXT NOT NULL,
-    tag TEXT PRIMARY KEY,
-    date TEXT NOT NULL,
-    revision TEXT NOT NULL,
-    build INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS backport (
     upstream TEXT NOT NULL,
@@ -172,13 +218,17 @@ CREATE TABLE IF NOT EXISTS sync (
 """
 
 _CVE_COLUMNS = "id, rejected, title, description, fixes, files, message_id, date, digest"
+_TRIAGE_COLUMNS = "status, reason, confidence, summary, evidence"
+_JUDGMENT_COLUMNS = (
+    f"cve_id, branch, revision, {_TRIAGE_COLUMNS}, cve_digest, session_id, created_at"
+)
 _VERDICT_COLUMNS = (
-    "cve_id, branch, status, reason, confidence, summary, evidence, decided_by, cve_digest,"
+    f"cve_id, branch, {_TRIAGE_COLUMNS}, revision, last_affected, fixed, decided_by, cve_digest,"
     " session_id, created_at"
 )
 _LPE_COLUMNS = (
-    "cve_id, branch, potential, summary, preconditions, mitigations, evidence, session_id,"
-    " created_at"
+    "cve_id, branch, revision, potential, summary, preconditions, mitigations, evidence,"
+    " session_id, created_at"
 )
 
 
@@ -190,6 +240,22 @@ def _items(text: object) -> list[Evidence]:
     return [Evidence(**item) for item in cast(list[dict[str, str]], json.loads(cast(str, text)))]
 
 
+def _fixes(text: object) -> tuple[Fix, ...]:
+    return tuple(Fix(**fix) for fix in cast(list[dict[str, str]], json.loads(cast(str, text))))
+
+
+def _triage(
+    status: object, reason: object, confidence: object, summary: object, evidence: object
+) -> Triage:
+    return Triage(
+        cast(Status, status),
+        cast(Reason | None, reason),
+        cast(Confidence, confidence),
+        cast(str, summary),
+        _items(evidence),
+    )
+
+
 def _announcement(row: tuple[object, ...]) -> Announcement:
     id_, rejected, title, description, fixes, files, message_id, date, digest = row
     return Announcement(
@@ -197,7 +263,7 @@ def _announcement(row: tuple[object, ...]) -> Announcement:
         rejected=bool(rejected),
         title=cast(str, title),
         description=cast(str, description),
-        fixes=tuple(Fix(**fix) for fix in cast(list[dict[str, str]], json.loads(cast(str, fixes)))),
+        fixes=_fixes(fixes),
         files=tuple(cast(list[str], json.loads(cast(str, files)))),
         message_id=cast(str, message_id),
         date=cast(str, date),
@@ -205,18 +271,31 @@ def _announcement(row: tuple[object, ...]) -> Announcement:
     )
 
 
+def _judgment(row: tuple[object, ...]) -> Judgment:
+    cve_id, branch, revision, status, reason, confidence, summary, evidence, digest, session, at = (
+        row
+    )
+    return Judgment(
+        cast(str, cve_id),
+        cast(str, branch),
+        cast(str, revision),
+        _triage(status, reason, confidence, summary, evidence),
+        cast(str, digest),
+        cast(str | None, session),
+        cast(str, at),
+    )
+
+
 def _verdict(row: tuple[object, ...]) -> VerdictRecord:
-    cve_id, branch, status, reason, confidence, summary, evidence, by, digest, session, at = row
+    cve_id, branch, status, reason, confidence, summary, evidence = row[:7]
+    revision, last_affected, fixed, by, digest, session, at = row[7:]
     return VerdictRecord(
         cast(str, cve_id),
         cast(str, branch),
-        Triage(
-            cast(Status, status),
-            cast(Reason | None, reason),
-            cast(Confidence, confidence),
-            cast(str, summary),
-            _items(evidence),
-        ),
+        _triage(status, reason, confidence, summary, evidence),
+        cast(str, revision),
+        cast(str | None, last_affected),
+        cast(str | None, fixed),
         cast(str, by),
         cast(str, digest),
         cast(str | None, session),
@@ -225,10 +304,22 @@ def _verdict(row: tuple[object, ...]) -> VerdictRecord:
 
 
 def _lpe(row: tuple[object, ...]) -> LpeRecord:
-    cve_id, branch, potential, summary, preconditions, mitigations, evidence, session, at = row
+    (
+        cve_id,
+        branch,
+        revision,
+        potential,
+        summary,
+        preconditions,
+        mitigations,
+        evidence,
+        session,
+        at,
+    ) = row
     return LpeRecord(
         cast(str, cve_id),
         cast(str, branch),
+        cast(str, revision),
         LpeFindings(
             cast(Potential, potential),
             cast(str, summary),
@@ -241,7 +332,7 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 
 def number(tag: str) -> int:
@@ -318,49 +409,152 @@ class Store:
             )
 
     def announcement(self, cve_id: str) -> Announcement | None:
-        with self._connect() as db:
-            row = db.execute(f"SELECT {_CVE_COLUMNS} FROM cve WHERE id = ?", (cve_id,)).fetchone()
-        return _announcement(tuple(row)) if row is not None else None
+        announcements = self.announcements([cve_id])
+        return announcements[0] if announcements else None
+
+    def announcements(self, cve_ids: Sequence[str]) -> list[Announcement]:
+        """The announcements of ``cve_ids`` that exist, in the order given."""
+        found: dict[str, Announcement] = {}
+        for at in range(0, len(cve_ids), 500):
+            some = cve_ids[at : at + 500]
+            marks = ", ".join("?" for _ in some)
+            with self._connect() as db:
+                rows = db.execute(
+                    f"SELECT {_CVE_COLUMNS} FROM cve WHERE id IN ({marks})", some
+                ).fetchall()
+            found.update((cast(str, row[0]), _announcement(tuple(row))) for row in rows)
+        return [found[cve_id] for cve_id in cve_ids if cve_id in found]
 
     def verdict(self, cve_id: str, branch: str) -> VerdictRecord | None:
         """The current verdict on ``branch``, or None when it has none or the record changed."""
-        with self._connect() as db:
-            row = db.execute(
-                f"SELECT {_VERDICT_COLUMNS} FROM verdict v JOIN cve c ON c.id = v.cve_id "
-                "WHERE v.cve_id = ? AND v.branch = ? AND v.cve_digest = c.digest",
-                (cve_id, branch),
-            ).fetchone()
-        return _verdict(tuple(row)) if row is not None else None
+        return self.verdicts(branch).get(cve_id)
 
-    def lpe(self, cve_id: str, branch: str) -> LpeRecord | None:
-        with self._connect() as db:
-            row = db.execute(
-                f"SELECT {_LPE_COLUMNS} FROM lpe WHERE cve_id = ? AND branch = ?", (cve_id, branch)
-            ).fetchone()
-        return _lpe(tuple(row)) if row is not None else None
-
-    def pending(self, branch: str) -> list[Announcement]:
-        """Announcements without a verdict for ``branch`` that matches their current record."""
+    def verdicts(self, branch: str) -> dict[str, VerdictRecord]:
+        """The current verdicts on ``branch`` by CVE: the ones whose CVE record is still the one
+        they were made from."""
         with self._connect() as db:
             rows = db.execute(
-                f"SELECT {_CVE_COLUMNS} FROM cve WHERE rejected = 0 AND NOT EXISTS ("
-                "SELECT 1 FROM verdict v "
-                "WHERE v.cve_id = cve.id AND v.branch = ? AND v.cve_digest = cve.digest) "
-                "ORDER BY date DESC, id",
+                f"SELECT {_VERDICT_COLUMNS} FROM verdict v JOIN cve c ON c.id = v.cve_id "
+                "WHERE v.branch = ? AND v.cve_digest = c.digest",
                 (branch,),
             ).fetchall()
-        return [_announcement(tuple(row)) for row in rows]
+        return {cast(str, row[0]): _verdict(tuple(row)) for row in rows}
 
-    def unsettled(self, branch: str) -> list[Announcement]:
-        """Announcements whose current verdict for ``branch`` is affected or uncertain.
+    def save_verdict(self, record: VerdictRecord) -> None:
+        triage = record.triage
+        with self._connect() as db:
+            db.execute(
+                f"INSERT INTO verdict ({_VERDICT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,"
+                " ?, ?, ?, ?) "
+                "ON CONFLICT(cve_id, branch) DO UPDATE SET status = excluded.status, "
+                "reason = excluded.reason, confidence = excluded.confidence, "
+                "summary = excluded.summary, evidence = excluded.evidence, "
+                "revision = excluded.revision, last_affected = excluded.last_affected, "
+                "fixed = excluded.fixed, decided_by = excluded.decided_by, "
+                "cve_digest = excluded.cve_digest, session_id = excluded.session_id, "
+                "created_at = excluded.created_at",
+                (
+                    record.cve_id,
+                    record.branch,
+                    triage.status,
+                    triage.reason,
+                    triage.confidence,
+                    triage.summary,
+                    _json([asdict(item) for item in triage.evidence]),
+                    record.revision,
+                    record.last_affected,
+                    record.fixed,
+                    record.decided_by,
+                    record.cve_digest,
+                    record.session_id,
+                    record.created_at,
+                ),
+            )
 
-        New commits in the branch can settle these without an agent.
-        """
+    def judgments(self, branch: str) -> dict[tuple[str, str], Judgment]:
+        """What agents decided on ``branch``, by CVE and revision, for CVE records that are
+        still the ones they were decided on."""
         with self._connect() as db:
             rows = db.execute(
-                f"SELECT {_CVE_COLUMNS} FROM cve JOIN verdict v ON v.cve_id = cve.id "
-                "WHERE v.branch = ? AND v.cve_digest = cve.digest "
-                "AND v.status IN ('affected', 'uncertain') ORDER BY date DESC, id",
+                f"SELECT {_JUDGMENT_COLUMNS} FROM judgment j JOIN cve c ON c.id = j.cve_id "
+                "WHERE j.branch = ? AND j.cve_digest = c.digest",
+                (branch,),
+            ).fetchall()
+        return {(cast(str, row[0]), cast(str, row[2])): _judgment(tuple(row)) for row in rows}
+
+    def save_judgment(self, record: Judgment) -> None:
+        triage = record.triage
+        with self._connect() as db:
+            db.execute(
+                f"INSERT INTO judgment ({_JUDGMENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(cve_id, branch, revision) DO UPDATE SET status = excluded.status, "
+                "reason = excluded.reason, confidence = excluded.confidence, "
+                "summary = excluded.summary, evidence = excluded.evidence, "
+                "cve_digest = excluded.cve_digest, session_id = excluded.session_id, "
+                "created_at = excluded.created_at",
+                (
+                    record.cve_id,
+                    record.branch,
+                    record.revision,
+                    triage.status,
+                    triage.reason,
+                    triage.confidence,
+                    triage.summary,
+                    _json([asdict(item) for item in triage.evidence]),
+                    record.cve_digest,
+                    record.session_id,
+                    record.created_at,
+                ),
+            )
+
+    def lpe(self, cve_id: str, branch: str) -> LpeRecord | None:
+        return self.lpes(branch).get(cve_id)
+
+    def lpes(self, branch: str) -> dict[str, LpeRecord]:
+        """The LPE assessments of ``branch`` by CVE."""
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT {_LPE_COLUMNS} FROM lpe WHERE branch = ?", (branch,)
+            ).fetchall()
+        return {cast(str, row[0]): _lpe(tuple(row)) for row in rows}
+
+    def drop_lpe(self, cve_id: str, branch: str) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM lpe WHERE cve_id = ? AND branch = ?", (cve_id, branch))
+
+    def save_lpe(self, record: LpeRecord) -> None:
+        findings = record.findings
+        with self._connect() as db:
+            db.execute(
+                f"INSERT INTO lpe ({_LPE_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(cve_id, branch) DO UPDATE SET revision = excluded.revision, "
+                "potential = excluded.potential, summary = excluded.summary, "
+                "preconditions = excluded.preconditions, mitigations = excluded.mitigations, "
+                "evidence = excluded.evidence, session_id = excluded.session_id, "
+                "created_at = excluded.created_at",
+                (
+                    record.cve_id,
+                    record.branch,
+                    record.revision,
+                    findings.potential,
+                    findings.summary,
+                    findings.preconditions,
+                    _json(list(findings.mitigations)),
+                    _json([asdict(item) for item in findings.evidence]),
+                    record.session_id,
+                    record.created_at,
+                ),
+            )
+
+    def pending(self, branch: str) -> list[Announcement]:
+        """Announcements without a verdict for ``branch`` that matches their current record,
+        newest first."""
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT {_CVE_COLUMNS} FROM cve c WHERE c.rejected = 0 AND NOT EXISTS ("
+                "SELECT 1 FROM verdict v "
+                "WHERE v.cve_id = c.id AND v.branch = ? AND v.cve_digest = c.digest) "
+                "ORDER BY date DESC, id",
                 (branch,),
             ).fetchall()
         return [_announcement(tuple(row)) for row in rows]
@@ -373,64 +567,10 @@ class Store:
                 f"SELECT {_CVE_COLUMNS} FROM cve c JOIN verdict v ON v.cve_id = c.id "
                 "WHERE v.branch = ? AND v.cve_digest = c.digest AND v.status = 'affected' "
                 "AND NOT EXISTS (SELECT 1 FROM lpe l WHERE l.cve_id = c.id AND l.branch = ?) "
-                "ORDER BY date DESC, id",
+                "ORDER BY c.date DESC, c.id",
                 (branch, branch),
             ).fetchall()
         return [_announcement(tuple(row)) for row in rows]
-
-    def save_verdict(self, record: VerdictRecord) -> None:
-        """Store a verdict; writing one drops the LPE assessment of the verdict it replaces."""
-        triage = record.triage
-        with self._connect() as db:
-            db.execute(
-                "DELETE FROM lpe WHERE cve_id = ? AND branch = ?", (record.cve_id, record.branch)
-            )
-            db.execute(
-                "INSERT INTO verdict (cve_id, branch, status, reason, confidence, summary, "
-                "evidence, decided_by, cve_digest, session_id, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(cve_id, branch) DO UPDATE SET status = excluded.status, "
-                "reason = excluded.reason, confidence = excluded.confidence, "
-                "summary = excluded.summary, evidence = excluded.evidence, "
-                "decided_by = excluded.decided_by, cve_digest = excluded.cve_digest, "
-                "session_id = excluded.session_id, created_at = excluded.created_at",
-                (
-                    record.cve_id,
-                    record.branch,
-                    triage.status,
-                    triage.reason,
-                    triage.confidence,
-                    triage.summary,
-                    _json([asdict(item) for item in triage.evidence]),
-                    record.decided_by,
-                    record.cve_digest,
-                    record.session_id,
-                    record.created_at,
-                ),
-            )
-
-    def save_lpe(self, record: LpeRecord) -> None:
-        findings = record.findings
-        with self._connect() as db:
-            db.execute(
-                "INSERT INTO lpe (cve_id, branch, potential, summary, preconditions, "
-                "mitigations, evidence, session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(cve_id, branch) DO UPDATE SET potential = excluded.potential, "
-                "summary = excluded.summary, preconditions = excluded.preconditions, "
-                "mitigations = excluded.mitigations, evidence = excluded.evidence, "
-                "session_id = excluded.session_id, created_at = excluded.created_at",
-                (
-                    record.cve_id,
-                    record.branch,
-                    findings.potential,
-                    findings.summary,
-                    findings.preconditions,
-                    _json(list(findings.mitigations)),
-                    _json([asdict(item) for item in findings.evidence]),
-                    record.session_id,
-                    record.created_at,
-                ),
-            )
 
     def save_backports(self, rows: Iterable[tuple[str, str, bool]]) -> None:
         """Remember the upstream commits that commits of the ACK clone name."""
@@ -451,6 +591,37 @@ class Store:
             (cast(str, upstream), cast(str, carrier), bool(backport))
             for upstream, carrier, backport in rows
         ]
+
+    def namers(self, prefix: str) -> list[tuple[str, str, bool]]:
+        """The commits whose message names a commit spelled ``prefix*``: the commit each
+        names, the commit that names it, and whether the latter is a backport of the former."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT upstream, carrier, backport FROM backport WHERE upstream GLOB ?",
+                (f"{prefix}*",),
+            ).fetchall()
+        return [
+            (cast(str, upstream), cast(str, carrier), bool(backport))
+            for upstream, carrier, backport in rows
+        ]
+
+    def watched(self) -> set[str]:
+        """Every commit whose place in the history of a branch can be asked about: the commits
+        of the clone that name another, the commits they name in full, and the commits the
+        announcements list."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT carrier FROM backport UNION SELECT upstream FROM backport "
+                "WHERE length(upstream) = 40"
+            ).fetchall()
+            listed = db.execute("SELECT fixes FROM cve").fetchall()
+        watched = {cast(str, row[0]) for row in rows}
+        for (fixes,) in listed:
+            for fix in cast(list[dict[str, str]], json.loads(cast(str, fixes))):
+                watched.update(
+                    fix[key] for key in ("introduced_commit", "fixed_commit") if fix.get(key)
+                )
+        return watched
 
     def releases(self, branch: str) -> list[Release]:
         """The releases of ``branch``, oldest first."""
@@ -478,7 +649,8 @@ class Store:
         marks = ", ".join("?" for _ in branches)
         with self._connect() as db:
             rows = db.execute(
-                "SELECT v.cve_id, c.title, v.branch, v.status, v.summary, l.potential "
+                "SELECT v.cve_id, c.title, v.branch, v.status, v.summary, l.potential, "
+                "v.last_affected, v.fixed "
                 "FROM verdict v JOIN cve c ON c.id = v.cve_id "
                 "LEFT JOIN lpe l ON l.cve_id = v.cve_id AND l.branch = v.branch "
                 "WHERE v.cve_digest = c.digest AND c.rejected = 0 "
@@ -494,8 +666,10 @@ class Store:
                 cast(Status, status),
                 cast(str, summary),
                 cast(Potential | None, potential),
+                cast(str | None, last_affected),
+                cast(str | None, fixed),
             )
-            for cve_id, title, branch, status, summary, potential in rows
+            for cve_id, title, branch, status, summary, potential, last_affected, fixed in rows
         ]
 
     def counts(self, branches: Sequence[str]) -> dict[tuple[str, str], int]:

@@ -1,10 +1,10 @@
-"""Triage each CVE on each branch, and assess LPE where the branch is affected."""
+"""Judge each CVE on each release of each branch, and assess LPE where a release is affected."""
 
 import json
 import logging
 import re
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,15 +22,17 @@ from orchlet.contracts import OutputCodec
 from orchlet.policies import ExponentialRetry
 from pydantic import BaseModel, ConfigDict, Field
 
-from .kernel import GKI_CONFIG, Branch, KernelTrees
+from .kernel import GKI_CONFIG, Branch, KernelTrees, Landing, Scene
 from .store import (
     AFFECTED,
     NOT_AFFECTED,
     Announcement,
     Evidence,
     Fix,
+    Judgment,
     LpeFindings,
     LpeRecord,
+    Release,
     Store,
     Triage,
     VerdictRecord,
@@ -59,14 +61,17 @@ class Answer(OutputCodec[dict[str, Any]]):
 
 @dataclass(frozen=True)
 class Work:
-    """One CVE on one branch, with what the branch's history already says about it."""
+    """One CVE on one release of one branch, with what the history there says about it."""
 
     cve: Announcement
     branch: str
+    revision: Release
+    fixed: str | None
     version: str
     config: str
     carriers: Mapping[str, str]
-    cited: Mapping[str, str]
+    lands: Mapping[str, str]
+    citations: Mapping[str, str]
     absent: tuple[str, ...]
     verdict: Triage | None = None
 
@@ -139,12 +144,30 @@ def series(version: str) -> tuple[int, int]:
     return int(match[1]), int(match[2])
 
 
-def commits(cve: Announcement) -> Iterator[str]:
-    """Every commit an announcement lists, as written."""
-    for fix in cve.fixes:
-        for commit in (fix.introduced_commit, fix.fixed_commit):
-            if commit is not None:
-                yield commit
+def groups(fixes: Sequence[Fix]) -> list[dict[str, str]]:
+    """The commits each kernel series an announcement names fixed the bug with, by the version
+    that has them.
+
+    A fix can have several commits, and half of it fixes nothing, so the commits of one series
+    stay together: a release has the fix of that series only when it has every one of them.
+    """
+    by_series: dict[tuple[int, int], dict[str, str]] = defaultdict(dict)
+    for fix in fixes:
+        if fix.fixed_version is not None and fix.fixed_commit is not None:
+            by_series[series(fix.fixed_version)][fix.fixed_commit] = fix.fixed_version
+    return list(by_series.values())
+
+
+def commits(cve: Announcement) -> list[str]:
+    """The commits an announcement lists, as written, each once."""
+    return list(
+        dict.fromkeys(
+            commit
+            for fix in cve.fixes
+            for commit in (fix.introduced_commit, fix.fixed_commit)
+            if commit is not None
+        )
+    )
 
 
 def _now() -> str:
@@ -156,43 +179,34 @@ def _listed(versions: Iterable[str | None]) -> str:
     return ", ".join(dict.fromkeys(version for version in versions if version is not None))
 
 
-def _groups(cve: Announcement) -> list[list[Fix]]:
-    """The fix commits of each kernel series the announcement names."""
-    groups: dict[tuple[int, int], list[Fix]] = defaultdict(list)
-    for fix in cve.fixes:
-        if fix.fixed_version is not None and fix.fixed_commit is not None:
-            groups[series(fix.fixed_version)].append(fix)
-    return list(groups.values())
+def _start(fixed: int | None, count: int) -> int:
+    """The revision a CVE is judged on: the release before the first fixed one, or the newest."""
+    return count - 1 if fixed is None else fixed - 1
 
 
-def settled(
-    cve: Announcement,
-    carried: Mapping[str, str],
-    cited: Mapping[str, str],
-    files: AbstractSet[str],
-    own: tuple[int, int],
-) -> Triage | None:
-    """The verdict that follows from the history alone, or None when the CVE needs an agent.
+def _fixed(cve: Announcement, branch: Branch) -> int | None:
+    """The index of the first release of ``branch`` that carries a whole fix of ``cve``, or None
+    when none does.
 
-    Two things end a triage here. The branch carries a complete fix: every commit of at least
-    one series that fixed the bug, and not merely part of another series' fix. Or the bug was
-    introduced in a later series than the branch's, none of the affected files is in the
-    branch, and no commit of the branch carries or cites the one that introduced the bug.
+    A series fixed the bug when the release has every commit that series fixed it with. The
+    fix of any one series is enough.
     """
-    groups = _groups(cve)
-    evidence = [
-        Evidence("commit", carried[fix.fixed_commit], f"the fix of {fix.fixed_version}")
-        for group in groups
-        for fix in group
-        if fix.fixed_commit is not None and fix.fixed_commit in carried
-    ]
-    whole = [group for group in groups if all(fix.fixed_commit in carried for fix in group)]
-    partial = len(evidence) > sum(len(group) for group in whole)
-    if whole and not partial:
-        fixed = _listed(fix.fixed_version for group in whole for fix in group)
-        return Triage(
-            NOT_AFFECTED, "fixed", "high", f"The branch carries the fix of {fixed}.", evidence
-        )
+    landings = branch.landing(commits(cve))
+    whole = [max(landings[commit].carried for commit in group) for group in groups(cve.fixes)]
+    first = min(whole, default=len(branch.revisions))
+    return first if first < len(branch.revisions) else None
+
+
+def _unintroduced(
+    cve: Announcement, scene: Scene, listed: Sequence[str], own: tuple[int, int]
+) -> Triage | None:
+    """The verdict on a bug from a later series that a revision brings nothing of, or None.
+
+    Every line of the announcement puts the bug in a later series than the branch's own, the
+    revision has none of the affected files, and no commit of the revision carries or cites the
+    one that introduced the bug. The last part matters because ACK backports features from later
+    series.
+    """
     later = [
         fix
         for fix in cve.fixes
@@ -200,139 +214,381 @@ def settled(
         and fix.introduced_commit is not None
         and series(fix.introduced_version) > own
     ]
-    if (
-        len(later) == len(cve.fixes)
-        and cve.files
-        and files.isdisjoint(cve.files)
-        and not any(
-            fix.introduced_commit in carried or fix.introduced_commit in cited for fix in later
-        )
-    ):
-        introduced = _listed(fix.introduced_version for fix in later)
-        summary = (
-            f"Introduced in {introduced}, a later series than this branch's, "
-            "and none of the affected files is in the branch."
-        )
-        return Triage(
-            NOT_AFFECTED,
-            "not_introduced",
-            "high",
-            summary,
-            [Evidence("code", path, "not in the branch") for path in cve.files],
-        )
-    return None
-
-
-def prepare(
-    trees: KernelTrees, name: str, store: Store, cves: Sequence[str] = (), limit: int | None = None
-) -> list[Work]:
-    """Decide what needs an agent on one branch; return it, newest first.
-
-    The history settles what it can, and so does a verdict an agent made on another branch
-    whose affected code and cited configuration are the same. A verdict an agent made on this
-    branch stays: only new commits in the branch can overturn it, through the history.
-
-    With ``cves`` named, only they are looked at, and a verdict an agent made before does not
-    spare them. Otherwise the history checks every verdict that is affected or uncertain, and
-    the agents get the CVEs without a verdict and those with an affected verdict that has no
-    LPE assessment yet, at most ``limit`` of them.
-    """
-    branch = trees.branch(name)
-    others = [other for other in trees.settings.branches if other != name]
-    named: dict[str, Announcement] = {}
-    for cve in cves:
-        record = store.announcement(cve)
-        assert record is not None, f"{cve} is not in the database"
-        if not record.rejected:
-            named[cve] = record
-    # An affected verdict that lacks its assessment comes first: it is the result closest to done.
-    lacking = {cve.id: cve for cve in ([] if named else store.unassessed(name))}
-    made: dict[str, Triage] = {}
-    for cve_id in lacking:
-        record = store.verdict(cve_id, name)
-        assert record is not None
-        made[cve_id] = record.triage
-    fresh = [] if named else store.pending(name)
-    todo = {
-        cve.id: cve
-        for cve in (*lacking.values(), *fresh, *([] if named else store.unsettled(name)))
-    }
-    todo.update(named)
-    listed = [commit for cve in todo.values() for commit in commits(cve)]
-    carried = branch.carriers(listed)
-    cited = {commit: by for commit, by in branch.citations(listed).items() if commit not in carried}
-    own = series(branch.version)
-    config = trees.config_text(name)
-    open_ = {cve.id for cve in fresh} | lacking.keys()
-    work: list[Work] = []
-    by_git = held = counted = 0
-    for cve in todo.values():
-        carriers = {commit: carried[commit] for commit in commits(cve) if commit in carried}
-        citations = {commit: cited[commit] for commit in commits(cve) if commit in cited}
-        absent = tuple(path for path in cve.files if path not in branch.blobs)
-        item = Work(cve, name, branch.version, config, carriers, citations, absent)
-        if (triage := settled(cve, carriers, citations, branch.blobs.keys(), own)) is not None:
-            record = VerdictRecord(cve.id, name, triage, "git", cve.digest, None, _now())
-            store.save_verdict(record)
-            by_git += 1
-        elif (earlier := _inherited(cve, branch, others, trees, store)) is not None:
-            verdict, assessment = earlier
-            store.save_verdict(verdict)
-            if assessment is not None:
-                store.save_lpe(assessment)
-            held += 1
-        elif cve.id in named:
-            work.append(item)
-        elif cve.id in open_ and (limit is None or counted < limit):
-            counted += 1
-            work.append(replace(item, verdict=made.get(cve.id)))
-    logger.info(
-        "%s: git settled %d CVEs, %d hold from another branch, %d go to the agent",
-        name,
-        by_git,
-        held,
-        len(work),
+    if len(later) != len(cve.fixes) or not cve.files or any(scene.files):
+        return None
+    for fix in later:
+        at = listed.index(fix.introduced_commit)
+        if scene.carried[at] or scene.cited[at]:
+            return None
+    introduced = _listed(fix.introduced_version for fix in later)
+    return Triage(
+        NOT_AFFECTED,
+        "not_introduced",
+        "high",
+        f"Introduced in {introduced}, a later series than this branch's, and none of the "
+        "affected files is in it.",
+        [Evidence("code", path, "not in this release") for path in cve.files],
     )
-    return work
-
-
-def _inherited(
-    cve: Announcement, branch: Branch, others: Sequence[str], trees: KernelTrees, store: Store
-) -> tuple[VerdictRecord, LpeRecord | None] | None:
-    """A verdict an agent made on another branch, as it holds for this one, or None.
-
-    It holds when every affected file has the same content in both branches and every
-    configuration symbol the verdict cites has the same value in both. The verdict has to
-    rest on that alone, and on commits the announcement lists, which the history treats
-    alike on every branch. A verdict that reasons about any other commit is made anew.
-    """
-    for donor in others:
-        record = store.verdict(cve.id, donor)
-        if record is None or record.decided_by != "agent":
-            continue
-        evidence = record.triage.evidence
-        symbols = [_SYMBOL.match(item.ref) for item in evidence if item.kind == "config"]
-        mine, theirs = trees.config(branch.name), trees.config(donor)
-        same_blobs = trees.blobs(donor)
-        if (
-            all(_portable(item, cve) for item in evidence)
-            and all(match and mine.get(match[0]) == theirs.get(match[0]) for match in symbols)
-            and all(branch.blobs.get(path) == same_blobs.get(path) for path in cve.files)
-        ):
-            lpe = store.lpe(cve.id, donor) if record.triage.status == AFFECTED else None
-            return replace(record, branch=branch.name, decided_by=f"agent on {donor}"), (
-                replace(lpe, branch=branch.name) if lpe is not None else None
-            )
-    return None
 
 
 def _portable(item: Evidence, cve: Announcement) -> bool:
-    """Whether an item of evidence says the same on every branch."""
+    """Whether an item of evidence says the same wherever the code is the same."""
     if item.kind != "commit":
         return item.kind in ("code", "config")
     return any(
         item.ref.startswith(commit) or commit.startswith(item.ref) for commit in commits(cve)
     )
+
+
+def _holds(
+    evidence: Sequence[Evidence],
+    cve: Announcement,
+    there: Scene,
+    there_config: Mapping[str, str],
+    here: Scene,
+    here_config: Mapping[str, str],
+) -> bool:
+    """Whether a decision made at one revision says the same at another.
+
+    It does when it rests on nothing but the affected files, the commits the announcement
+    lists, and configuration symbols, and all of those are the same at both. The same code under
+    the same configuration is affected the same way.
+    """
+    symbols = [_SYMBOL.match(item.ref) for item in evidence if item.kind == "config"]
+    return (
+        all(_portable(item, cve) for item in evidence)
+        and all(
+            match and here_config.get(match[0]) == there_config.get(match[0]) for match in symbols
+        )
+        and here.same(there)
+    )
+
+
+def _judged(
+    cve: Announcement,
+    index: int,
+    here: Scene,
+    branch: Branch,
+    listed: Sequence[str],
+    made: Sequence[tuple[Branch, Judgment]],
+) -> tuple[Judgment, str] | None:
+    """What an agent decided about ``cve`` that says the same at revision ``index`` of
+    ``branch``, with who gets the credit: a judgment made there, or one made on another release
+    or branch that holds there. None when there is neither."""
+    tag = branch.revisions[index].tag
+    mine = [judgment for other, judgment in made if other is branch and judgment.revision == tag]
+    if mine:
+        return mine[0], "agent"
+    for other, judgment in made:
+        if (other is branch and judgment.revision == tag) or judgment.revision not in {
+            release.tag for release in other.revisions
+        }:
+            continue
+        at = other.index(judgment.revision)
+        there = other.scene(at, cve.files, listed)
+        if _holds(
+            judgment.triage.evidence,
+            cve,
+            there,
+            other.config(at),
+            here,
+            branch.config(index),
+        ):
+            return judgment, "agent" if other is branch else f"agent on {other.name}"
+    return None
+
+
+def _work(
+    cve: Announcement,
+    branch: Branch,
+    index: int,
+    fixed: str | None,
+    scene: Scene,
+    landings: Mapping[str, Landing],
+) -> Work:
+    """One CVE on one release, as the agent that judges it there gets it."""
+    count = len(branch.revisions)
+    listed = commits(cve)
+    return Work(
+        cve,
+        branch.name,
+        branch.revisions[index],
+        fixed,
+        branch.version(index),
+        branch.config_text(index),
+        {
+            commit: carrier
+            for commit in listed
+            if landings[commit].carried <= index
+            and (carrier := landings[commit].carrier) is not None
+        },
+        {
+            commit: branch.revisions[landings[commit].carried].tag
+            for commit in listed
+            if index < landings[commit].carried < count
+        },
+        {
+            commit: citer
+            for commit in listed
+            if landings[commit].carried > index >= landings[commit].cited
+            and (citer := landings[commit].citer) is not None
+        },
+        tuple(path for path, blob in zip(cve.files, scene.files, strict=True) if blob is None),
+    )
+
+
+def _judge(
+    cve: Announcement,
+    fixed: int | None,
+    branch: Branch,
+    made: Sequence[tuple[Branch, Judgment]],
+    afresh: bool = False,
+) -> tuple[VerdictRecord | None, Work | None]:
+    """The verdict that the history and the judgments made already add up to, or the release
+    that still needs an agent.
+
+    With ``afresh``, the release the CVE is judged on goes to the agent whatever was decided
+    there before; the older releases still take what was decided on them.
+    """
+    count = len(branch.revisions)
+    listed = commits(cve)
+    landings = branch.landing(listed)
+    fixed_tag = None if fixed is None else branch.revisions[fixed].tag
+    if fixed == 0:
+        whole = next(
+            group
+            for group in groups(cve.fixes)
+            if all(landings[commit].carried == 0 for commit in group)
+        )
+        versions = ", ".join(whole.values())
+        return (
+            VerdictRecord(
+                cve.id,
+                branch.name,
+                Triage(
+                    NOT_AFFECTED,
+                    "fixed",
+                    "high",
+                    f"The first release of the branch already carries the fix of {versions}.",
+                    [
+                        Evidence("commit", carrier, f"the fix of {version}")
+                        for commit, version in whole.items()
+                        if (carrier := landings[commit].carrier) is not None
+                    ],
+                ),
+                branch.revisions[0].tag,
+                None,
+                fixed_tag,
+                "git",
+                cve.digest,
+                None,
+                _now(),
+            ),
+            None,
+        )
+    start = _start(fixed, count)
+    by = "git"
+    newest: Triage | None = None
+    session: str | None = None
+    for index in range(start, -1, -1):
+        scene = branch.scene(index, cve.files, listed)
+        triage = _unintroduced(cve, scene, listed, series(branch.version(index)))
+        if triage is None:
+            decided = (
+                None
+                if afresh and index == start
+                else _judged(cve, index, scene, branch, listed, made)
+            )
+            if decided is None:
+                return None, _work(cve, branch, index, fixed_tag, scene, landings)
+            judgment, source = decided
+            triage, session = judgment.triage, judgment.session_id
+            by = by if by != "git" else source
+        if newest is None:
+            newest = triage
+        if triage.status != NOT_AFFECTED:
+            tag = branch.revisions[index].tag
+            return (
+                VerdictRecord(
+                    cve.id,
+                    branch.name,
+                    triage,
+                    tag,
+                    tag if triage.status == AFFECTED else None,
+                    fixed_tag,
+                    by,
+                    cve.digest,
+                    session,
+                    _now(),
+                ),
+                None,
+            )
+    assert newest is not None
+    return (
+        VerdictRecord(
+            cve.id,
+            branch.name,
+            newest,
+            branch.revisions[start].tag,
+            None,
+            fixed_tag,
+            by,
+            cve.digest,
+            session,
+            _now(),
+        ),
+        None,
+    )
+
+
+def _assessment(
+    cve: Announcement,
+    verdict: VerdictRecord,
+    branch: Branch,
+    made: Sequence[tuple[Branch, Judgment]],
+    assessed: Mapping[str, Mapping[str, LpeRecord]],
+    store: Store,
+) -> Work | None:
+    """The LPE assessment an affected verdict still needs, or None when it has one.
+
+    An assessment made for another release, on this branch or on another, is taken over when
+    what it rests on is the same at both.
+    """
+    index = branch.index(verdict.revision)
+    listed = commits(cve)
+    scene = branch.scene(index, cve.files, listed)
+    earlier = assessed.get(branch.name, {}).get(cve.id)
+    if earlier is not None and earlier.revision == verdict.revision:
+        return None
+    for other, judgment in made:
+        found = assessed.get(other.name, {}).get(cve.id)
+        if (
+            judgment.triage.status != AFFECTED
+            or found is None
+            or found.revision != judgment.revision
+        ):
+            continue
+        at = other.index(found.revision)
+        if _holds(
+            found.findings.evidence,
+            cve,
+            other.scene(at, cve.files, listed),
+            other.config(at),
+            scene,
+            branch.config(index),
+        ):
+            store.save_lpe(replace(found, branch=branch.name, revision=verdict.revision))
+            return None
+    item = _work(cve, branch, index, verdict.fixed, scene, branch.landing(listed))
+    return replace(item, verdict=verdict.triage)
+
+
+def _alike(before: VerdictRecord, after: VerdictRecord) -> bool:
+    return (
+        before.triage == after.triage
+        and before.revision == after.revision
+        and before.last_affected == after.last_affected
+        and before.fixed == after.fixed
+    )
+
+
+def _todo(
+    store: Store, name: str, cves: Sequence[str], opened: AbstractSet[str]
+) -> dict[str, Announcement]:
+    """The CVEs a branch judges, the most urgent first.
+
+    Named CVEs are the only ones. With CVEs opened in this run, only they go on. Otherwise a
+    CVE is taken when it has no verdict, when its affected verdict has no LPE assessment yet,
+    or when its verdict names no fixed release: a new release can move the release that verdict
+    is made on.
+    """
+    if cves:
+        found = [cve for cve in store.announcements(cves) if not cve.rejected]
+        assert len(found) == len(set(cves)), "every named CVE is in the database and not rejected"
+        return {cve.id: cve for cve in found}
+    if opened:
+        return {cve.id: cve for cve in store.announcements(sorted(opened)) if not cve.rejected}
+    moving = [cve_id for cve_id, one in store.verdicts(name).items() if one.fixed is None]
+    todo = {cve.id: cve for cve in (*store.unassessed(name), *store.pending(name))}
+    for cve in store.announcements(moving):
+        todo.setdefault(cve.id, cve)
+    return todo
+
+
+def prepare(
+    trees: KernelTrees,
+    name: str,
+    store: Store,
+    cves: Sequence[str] = (),
+    limit: int | None = None,
+    opened: AbstractSet[str] = frozenset(),
+) -> list[Work]:
+    """Decide what needs an agent on one branch; return it, the most urgent first.
+
+    Only the CVEs in ``opened`` are looked at when there are any: their agents ran earlier in
+    this run and left a question open.
+
+    A CVE is judged on the release before the first one that carries the whole fix, or on the
+    newest release when none does. The history settles it there, or what an agent decided
+    there, or what an agent decided on another release or branch that holds there. A judgment
+    that the release is not affected has to hold for every older release too, or the older
+    release is judged as well: that is what lets the verdict say whether the branch was ever
+    affected.
+
+    What goes to the agent is what gets no verdict this way, and an affected verdict whose LPE
+    assessment is missing or was made for other code. At most ``limit`` CVEs go, not counting
+    those in ``opened``.
+    """
+    branch = trees.branch(name)
+    todo = _todo(store, name, cves, opened)
+    if not todo:
+        return []
+    others = [trees.branch(other) for other in trees.settings.branches if other != name]
+    made: dict[str, list[tuple[Branch, Judgment]]] = defaultdict(list)
+    for each in (branch, *others):
+        for judgment in store.judgments(each.name).values():
+            made[judgment.cve_id].append((each, judgment))
+    assessed = {each.name: store.lpes(each.name) for each in (branch, *others)}
+    before = store.verdicts(name)
+    fixed = {cve_id: _fixed(cve, branch) for cve_id, cve in todo.items()}
+    count = len(branch.revisions)
+    branch.prefetch(
+        (_start(fixed[cve.id], count), cve.files) for cve in todo.values() if fixed[cve.id] != 0
+    )
+    candidates: list[Work] = []
+    fresh: set[str] = set()
+    settled = held = 0
+    for cve in todo.values():
+        verdict, item = _judge(cve, fixed[cve.id], branch, made.get(cve.id, ()), bool(cves))
+        if verdict is None:
+            assert item is not None
+            candidates.append(item)
+            continue
+        if cve.id not in before or not _alike(before[cve.id], verdict):
+            if verdict.triage.status != AFFECTED and cve.id in assessed[name]:
+                store.drop_lpe(cve.id, name)
+            store.save_verdict(verdict)
+        if verdict.triage.status != AFFECTED:
+            if verdict.decided_by == "git":
+                settled += 1
+            else:
+                held += 1
+        elif (
+            item := _assessment(cve, verdict, branch, made.get(cve.id, ()), assessed, store)
+        ) is not None:
+            candidates.append(item)
+    for cve_id in dict.fromkeys(item.cve.id for item in candidates):
+        if cve_id not in opened and (limit is None or len(fresh) < limit):
+            fresh.add(cve_id)
+    chosen = opened | fresh
+    logger.info(
+        "%s: the history settled %d CVEs, %d hold from a judgment elsewhere, %d go to the agent",
+        name,
+        settled,
+        held,
+        len({item.cve.id for item in candidates if item.cve.id in chosen}),
+    )
+    return [item for item in candidates if item.cve.id in chosen]
 
 
 def _cve(cve: Announcement) -> str:
@@ -350,6 +606,13 @@ def _cve(cve: Announcement) -> str:
     return "\n".join(lines)
 
 
+def _at(work: Work) -> str:
+    """Where in a branch the agent stands: a release, or the tip of a branch that has none."""
+    if work.revision.date:
+        return f"its release {work.revision.tag}"
+    return "its tip, which no release is built from yet"
+
+
 def _files(work: Work) -> str:
     if not work.cve.files:
         return "  The announcement lists none."
@@ -363,12 +626,14 @@ def _history(work: Work) -> str:
     for commit in commits(work.cve):
         if carrier := work.carriers.get(commit):
             lines.append(
-                f"  {commit}: in this branch" + ("" if carrier == commit else f" as {carrier}")
+                f"  {commit}: in this release" + ("" if carrier == commit else f" as {carrier}")
             )
-        elif citer := work.cited.get(commit):
-            lines.append(f"  {commit}: not in this branch, but {citer} cites it")
+        elif lands := work.lands.get(commit):
+            lines.append(f"  {commit}: not in this release; it lands in {lands}")
+        elif citer := work.citations.get(commit):
+            lines.append(f"  {commit}: not in this release, but {citer} cites it")
         else:
-            lines.append(f"  {commit}: not in this branch")
+            lines.append(f"  {commit}: in no release of this branch")
     return "\n".join(lines) or "  The announcement lists no commit."
 
 
@@ -382,16 +647,16 @@ def _later(work: Work) -> str:
 
 
 KERNEL = """# The kernel
-- ACK branch {branch}, which is Linux {version}
+- ACK branch {branch}, at {at}, which is Linux {version}
 - The kernel is arm64. Its GKI configuration, {config}, is quoted in full at the end
-- Your working directory is a checkout of this branch at its tip. Nothing is built here: read
+- Your working directory is a checkout of this branch at that point. Nothing is built here: read
   the configuration and the Kconfig files instead"""
 
-LATER = """This CVE was introduced in a kernel series later than this branch's, so its code is here only if ACK backported it, which ACK does for some features. When the first step finds code that looks like the buggy code, make sure it is the code the description means. The history above says whether a commit of this branch cites the commit that introduced the bug.
+LATER = """This CVE was introduced in a kernel series later than this branch's, so its code is here only if ACK backported it, which ACK does for some features. When the first step finds code that looks like the buggy code, make sure it is the code the description means. The history above says whether a commit of this release cites the commit that introduced the bug.
 
 """
 
-TRIAGE = """Decide whether one Android GKI kernel branch is affected by one upstream Linux kernel CVE.
+TRIAGE = """Decide whether one release of an Android GKI kernel branch is affected by one upstream Linux kernel CVE.
 
 {kernel}
 
@@ -401,18 +666,18 @@ TRIAGE = """Decide whether one Android GKI kernel branch is affected by one upst
 # What is known already
 Affected files in this tree:
 {files}
-Commits the announcement lists, in the history of this branch:
+Commits the announcement lists, in the history of this release:
 {history}
-The history is complete for the commits the branch has and for backports whose message names the commit they backport, as ACK backports do: a commit listed as in this branch is the fix itself or a copy of it.
+The history is complete for the commits this release has and for backports whose message names the commit they backport, as ACK backports do: a commit listed as in this release is the fix itself or a copy of it, and one that lands in a later release is not in the code you are looking at.
 {later}
 # How to decide
-The branch is affected when the buggy code is in this tree, the GKI kernel builds it, and the branch has no fix for it. Take the steps below in order and stop at the first one that settles the verdict; most verdicts need only the first. A dozen tool calls are enough for nearly all of them: do not trace the history of the code or verify what the verdict does not depend on.
+The release is affected when the buggy code is in this tree, the GKI kernel builds it, and this release has no fix for it. Take the steps below in order and stop at the first one that settles the verdict; most verdicts need only the first. A dozen tool calls are enough for nearly all of them: do not trace the history of the code or verify what the verdict does not depend on.
 
 1. Is the buggy code in this tree? Read the affected files that are present and look for what the description says is wrong. An absent file has no code here; search once for the functions and structures the description names, because code also moves between files. When the code is nowhere in the tree, answer not_affected with the reason not_introduced.
 2. Is the code in the buggy state? When the code is here, check for the fault the description describes: the missing check, the wrong order, the reference that is not dropped. When the code was never written that way here, or already behaves as the fix would make it, answer not_affected with the reason that fits.
-3. Is the fix complete? Only when the history shows some commits of a fix in this branch and others missing: read the ones that are here (`git show <commit>`) and judge whether they already fix the bug as the code stands in this tree. When they do, answer not_affected with the reason fixed.
+3. Is the fix complete? Only when the history shows some commits of a fix in this release and others that land later: read the ones that are here (`git show <commit>`) and judge whether they already fix the bug as the code stands in this tree. When they do, answer not_affected with the reason fixed.
 4. Is it built? Find the Kconfig symbols that build the affected files: the Makefile next to them says `obj-$(CONFIG_...)`. A symbol is defined in any `Kconfig` file of the tree, not only near the files it builds: search for the line `config <NAME>` with the Grep tool and its glob set to `Kconfig*`, and read what the symbol depends on and defaults to. Then look the symbol up in the configuration at the end: `=y` is built in, `=m` is a module that GKI ships, and a symbol it does not list is off unless its Kconfig `default` turns it on. When the GKI kernel does not build the code, answer config_disabled; when only another architecture builds it, answer not_arm64.
-5. Otherwise the branch is affected.
+5. Otherwise the release is affected.
 
 When something the verdict depends on cannot be established from this tree, answer uncertain and say what is missing. `git log` walks more than a million commits on this tree and is slow: limit it with a path or a date (`--since=<year>-01-01`), and skip it when the tree answers the question.
 
@@ -430,23 +695,23 @@ Return one JSON object and nothing else: no prose around it and no code fence.
   "summary": "two or three sentences",
   "evidence": [{"kind": "commit | code | config", "ref": "commit hash | file:line | CONFIG symbol", "note": "what it shows"}]
 }
-- `reason` says why the branch is not affected and is null for the other two statuses.
-- `summary` states the bug, whether this branch has it, and what the configuration does to it. Every claim in it is backed by an item of `evidence`.
+- `reason` says why the release is not affected and is null for the other two statuses.
+- `summary` states the bug, whether this release has it, and what the configuration does to it. Every claim in it is backed by an item of `evidence`.
 - An affected verdict, and one that blames the configuration, cites a `config` item: the Kconfig symbol that decides whether GKI builds the affected code."""
 
-LPE = """Assess whether one kernel CVE that affects an Android GKI kernel branch allows local privilege escalation.
+LPE = """Assess whether one kernel CVE that affects one release of an Android GKI kernel allows local privilege escalation.
 
 {kernel}
 
 # The CVE
 {cve}
 
-# The triage that found the branch affected
+# The triage that found the release affected
 {summary}
 {evidence}
 
 # How to assess
-Take the attacker to be an untrusted app: no permissions, confined by SELinux, on a device running this kernel. The triage is done; do not redo it.
+Take the attacker to be an untrusted app: no permissions, confined by SELinux, on a device running this release. The triage is done; do not redo it.
 
 Settle three things in the order below and stop at the first that settles the potential: about fifteen tool calls are enough, and an app that cannot reach the code makes the rest moot.
 
@@ -480,9 +745,18 @@ Return one JSON object and nothing else: no prose around it and no code fence.
 Every claim in `summary` is backed by an item of `evidence`."""
 
 
+def _kernel(work: Work) -> str:
+    return KERNEL.format(
+        branch=work.branch,
+        at=_at(work),
+        version=work.version,
+        config=GKI_CONFIG,
+    )
+
+
 def triage_prompt(work: Work) -> str:
     body = TRIAGE.format(
-        kernel=KERNEL.format(branch=work.branch, version=work.version, config=GKI_CONFIG),
+        kernel=_kernel(work),
         cve=_cve(work.cve),
         files=_files(work),
         history=_history(work),
@@ -493,10 +767,9 @@ def triage_prompt(work: Work) -> str:
 
 
 def lpe_prompt(work: Work, triage: Triage) -> str:
-    kernel = KERNEL.format(branch=work.branch, version=work.version, config=GKI_CONFIG)
     evidence = "\n".join(f"- {item.ref}: {item.note}" for item in triage.evidence)
     body = LPE.format(
-        kernel=kernel,
+        kernel=_kernel(work),
         cve=_cve(work.cve),
         summary=triage.summary,
         evidence=evidence,
@@ -544,7 +817,7 @@ lpe = agent(
 
 @flow
 async def assess(ctx: FlowContext, pair: tuple[Work, Plan]) -> Triage:
-    """Triage one CVE on one branch, then assess LPE when the branch turns out affected.
+    """Triage one CVE on one release, then assess LPE when the release turns out affected.
 
     A CVE that arrives with its verdict was triaged before and only lacks the assessment.
     """
@@ -559,18 +832,41 @@ async def assess(ctx: FlowContext, pair: tuple[Work, Plan]) -> Triage:
         details = handle.details
         assert details is not None
         plan.tally.add(details.stdout)
-        plan.store.save_verdict(
-            VerdictRecord(
+        plan.store.save_judgment(
+            Judgment(
                 work.cve.id,
                 work.branch,
+                work.revision.tag,
                 verdict,
-                "agent",
                 work.cve.digest,
                 details.session_id,
                 _now(),
             )
         )
-        logger.info("%s on %s: %s. %s", work.cve.id, work.branch, verdict.status, verdict.summary)
+        logger.info(
+            "%s on %s at %s: %s. %s",
+            work.cve.id,
+            work.branch,
+            work.revision.tag,
+            verdict.status,
+            verdict.summary,
+        )
+        if verdict.status == AFFECTED:
+            # Nothing newer carries the bug, or the release would not have been asked about.
+            plan.store.save_verdict(
+                VerdictRecord(
+                    work.cve.id,
+                    work.branch,
+                    verdict,
+                    work.revision.tag,
+                    work.revision.tag,
+                    work.fixed,
+                    "agent",
+                    work.cve.digest,
+                    details.session_id,
+                    _now(),
+                )
+            )
     if verdict.status == AFFECTED:
         assessment = ctx.submit(
             lpe.options(backend=plan.backend, retry=retry, timeout=plan.timeout), work, verdict
@@ -580,12 +876,15 @@ async def assess(ctx: FlowContext, pair: tuple[Work, Plan]) -> Triage:
         assert details is not None
         plan.tally.add(details.stdout)
         plan.store.save_lpe(
-            LpeRecord(work.cve.id, work.branch, findings, details.session_id, _now())
+            LpeRecord(
+                work.cve.id, work.branch, work.revision.tag, findings, details.session_id, _now()
+            )
         )
         logger.info(
-            "%s on %s: LPE potential %s. %s",
+            "%s on %s at %s: LPE potential %s. %s",
             work.cve.id,
             work.branch,
+            work.revision.tag,
             findings.potential,
             findings.summary,
         )
@@ -593,8 +892,8 @@ async def assess(ctx: FlowContext, pair: tuple[Work, Plan]) -> Triage:
 
 
 def _key(pair: tuple[Work, Plan]) -> str:
-    work = pair[0]
-    return f"{work.cve.id}.{work.branch}"
+    """One release of one branch holds each CVE once, so the CVE alone tells the items apart."""
+    return pair[0].cve.id
 
 
 def _cause(error: BaseException) -> str:
@@ -604,24 +903,59 @@ def _cause(error: BaseException) -> str:
 
 
 @flow
-async def assess_all(ctx: FlowContext, work: Sequence[Work], plan: Plan) -> int:
-    """Assess each item on its own; return how many failed once all have settled."""
+async def assess_all(ctx: FlowContext, work: Sequence[Work], plan: Plan) -> list[str]:
+    """Assess each item on its own; return the CVEs whose assessment failed once all have
+    settled."""
     outcomes = await ctx.map_flows_settled(assess, ((item, plan) for item in work), key=_key)
+    failed: list[str] = []
     for outcome in outcomes:
         if outcome.error is not None:
-            logger.error("%s was not assessed: %s", outcome.key, _cause(outcome.error))
+            key = outcome.key
+            assert key is not None
+            logger.error("%s on %s was not assessed: %s", key, plan.branch, _cause(outcome.error))
+            failed.append(key)
     if plan.tally.calls:
         logger.info("%s: %s", plan.branch, plan.tally)
-    return sum(outcome.error is not None for outcome in outcomes)
+    return failed
+
+
+@flow
+async def assess_branch(ctx: FlowContext, job: Job, plan: Plan) -> int:
+    """Judge one branch: decide what needs an agent, run it, and decide again.
+
+    The agents of a branch share one worktree, so they work on one release at a time. A
+    judgment can send the question on to an older release, so the branch is looked at again
+    until nothing is left. A CVE whose agent failed waits for the next run.
+    """
+    branch = job.trees.branch(plan.branch)
+    opened: set[str] = set()
+    failed: set[str] = set()
+    named = True
+    while work := [
+        item
+        for item in prepare(
+            job.trees, plan.branch, job.store, job.cves if named else (), job.limit, opened
+        )
+        if item.cve.id not in failed
+    ]:
+        named = False
+        by_release: dict[str, list[Work]] = defaultdict(list)
+        for item in work:
+            opened.add(item.cve.id)
+            by_release[item.revision.tag].append(item)
+        for tag, items in by_release.items():
+            branch.checkout(branch.index(tag))
+            failed.update(await ctx.subflow(assess_all, items, plan))
+    return len(failed)
 
 
 @flow
 async def analyze_branches(ctx: FlowContext, job: Job) -> int:
-    """Work branch by branch: settle what the history settles, then run the agents on the rest."""
+    """Work branch by branch: judge what the history and the judgments made settle, and run the
+    agents on the rest."""
     settings = job.analysis
     failed = 0
     for name in job.trees.settings.branches:
-        work = prepare(job.trees, name, job.store, job.cves, job.limit)
         plan = Plan(
             name,
             job.store,
@@ -629,7 +963,7 @@ async def analyze_branches(ctx: FlowContext, job: Job) -> int:
             settings.attempts,
             settings.timeout,
         )
-        failed += await ctx.subflow(assess_all, work, plan)
+        failed += await ctx.subflow(assess_branch, job, plan)
     return failed
 
 

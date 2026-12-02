@@ -66,13 +66,25 @@ class CliTests(unittest.TestCase):
         self.config = str(self.root / "lpexpert.toml")
 
     def verdict(self, cve: str, branch: str, triage: Triage, by: str = "agent") -> None:
+        affected = triage.status == AFFECTED
         self.store.save_verdict(
-            VerdictRecord(cve, branch, triage, by, f"digest-{cve[-1]}", "session-1", "t")
+            VerdictRecord(
+                cve,
+                branch,
+                triage,
+                "r1",
+                "r1" if affected else None,
+                "r2" if triage.reason == "fixed" else None,
+                by,
+                f"digest-{cve[-1]}",
+                "session-1",
+                "t",
+            )
         )
 
     def assessment(self, cve: str, branch: str, potential: Potential) -> None:
         findings = LpeFindings(potential, "An app can reach it.", "none", ["CFI"], [CODE])
-        self.store.save_lpe(LpeRecord(cve, branch, findings, "session-2", "t"))
+        self.store.save_lpe(LpeRecord(cve, branch, "r1", findings, "session-2", "t"))
 
     def line_of(self, text: str, cve: str) -> str:
         """The one line of a report that carries a CVE."""

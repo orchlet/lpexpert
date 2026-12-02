@@ -4,9 +4,14 @@ import unittest
 from pathlib import Path
 
 from lpexpert.git import git
-from lpexpert.kernel import KernelSettings, KernelTrees
+from lpexpert.kernel import (
+    KernelSettings,
+    KernelTrees,
+    Landing,
+    Scene,
+)
 from lpexpert.store import Release, Store
-from repos import ELSEWHERE, ack_like, commit, release_lists, run
+from repos import ELSEWHERE, ack_like, announcing, commit, release_lists, run
 
 
 class KernelCase(unittest.TestCase):
@@ -96,64 +101,122 @@ class BranchTests(KernelCase):
     def setUp(self):
         super().setUp()
         self.trees.update()
+        self.base, self.fix, self.followup, self.backport = (
+            self.hashes[name] for name in ("root", "fix", "followup", "backport")
+        )
+        self.citer = run(self.source, "rev-parse", "b2~1").strip()
+        self.store.save_announcements(
+            [announcing(self.base, self.fix, self.followup, self.backport)]
+        )
 
-    def test_a_commit_of_the_branch_carries_itself_however_it_is_spelled(self):
-        fix = self.hashes["fix"]
-        spellings = [fix, fix[:12], fix[:11]]
-        self.assertEqual(self.trees.branch("b1").carriers(spellings), {s: fix for s in spellings})
+    def blob(self, revision: str, path: str) -> str:
+        return run(self.source, "rev-parse", f"{revision}:{path}").strip()
 
-    def test_a_backport_carries_the_upstream_commit(self):
-        branch = self.trees.branch("b2")
-        for spelling in (self.hashes["fix"], self.hashes["fix"][:12]):
-            self.assertEqual(branch.carriers([spelling]), {spelling: self.hashes["backport"]})
-
-    def test_a_citation_does_not_carry_the_commit_it_names(self):
-        branch = self.trees.branch("b2")
-        followup = self.hashes["followup"]
-        citer = git("rev-parse", "b2~1", repo=self.source).strip()
-        self.assertEqual(branch.carriers([followup]), {})
-        cited = branch.citations([followup, followup[:11]])
-        self.assertEqual(set(cited.values()), {citer})
-
-    def test_commits_the_branch_lacks_are_left_out(self):
+    def test_a_commit_lands_in_the_first_release_that_has_it_however_it_is_spelled(self):
         branch = self.trees.branch("b1")
-        self.assertEqual(branch.carriers(["0" * 40, "0" * 12]), {})
-        self.assertEqual(branch.carriers([self.hashes["backport"]]), {})
+        for spelling in (self.fix, self.fix[:12], self.fix[:11]):
+            self.assertEqual(branch.landing([spelling]), {spelling: Landing(1, self.fix, 2, None)})
+        self.assertEqual(branch.landing([self.base]), {self.base: Landing(0, self.base, 2, None)})
+
+    def test_a_backport_lands_the_upstream_commit(self):
+        branch = self.trees.branch("b2")
+        for spelling in (self.fix, self.fix[:12]):
+            self.assertEqual(
+                branch.landing([spelling]), {spelling: Landing(1, self.backport, 2, None)}
+            )
+
+    def test_a_citation_does_not_land_the_commit_it_names(self):
+        branch = self.trees.branch("b2")
+        for spelling in (self.followup, self.followup[:11]):
+            self.assertEqual(
+                branch.landing([spelling]), {spelling: Landing(2, None, 0, self.citer)}
+            )
+
+    def test_what_no_release_of_the_branch_has_is_nowhere(self):
+        branch = self.trees.branch("b1")
+        spellings = ["0" * 40, "0" * 12, self.backport, self.followup]
+        nowhere = Landing(2, None, 2, None)
+        self.assertEqual(branch.landing(spellings), dict.fromkeys(spellings, nowhere))
+
+    def test_a_scene_shows_the_files_and_commits_a_release_has(self):
+        b1, b2 = self.trees.branch("b1"), self.trees.branch("b2")
+        broken = self.blob("b1_r1", "a.c")
+        self.assertEqual(b1.scene(0, ["a.c"], [self.fix]), Scene((broken,), (False,), (False,)))
+        self.assertEqual(
+            b1.scene(1, ["a.c", "gone.c"], [self.fix]),
+            Scene((self.blob("b1_r2", "a.c"), None), (True,), (False,)),
+        )
+        self.assertEqual(
+            b2.scene(0, ["a.c", "b2-only.c"], [self.fix, self.followup]),
+            Scene((broken, self.blob("b2_r1", "b2-only.c")), (False, False), (False, True)),
+        )
+
+    def test_scenes_are_the_same_where_the_code_and_the_listed_commits_are(self):
+        b1 = self.trees.branch("b1")
+        same = b1.scene(0, ["Makefile"], [self.followup])
+        self.assertTrue(same.same(b1.scene(1, ["Makefile"], [self.followup])))
+        self.assertFalse(same.same(b1.scene(1, ["a.c"], [self.followup])))
+        self.assertFalse(same.same(b1.scene(1, ["Makefile"], [self.fix])))
+
+    def test_the_version_and_the_configuration_follow_the_revision(self):
+        b1, b2 = self.trees.branch("b1"), self.trees.branch("b2")
+        self.assertEqual((b1.version(0), b2.version(1)), ("6.1.5", "6.2"))
+        self.assertEqual(b1.config(0), {"CONFIG_A": "y", "CONFIG_D": "y"})
+        self.assertEqual(b2.config(1), {"CONFIG_A": "y"})
+        self.assertIn("CONFIG_A=y\n", b2.config_text(1))
+
+    def test_the_worktree_is_put_at_a_release_and_loses_what_was_done_in_it(self):
+        branch = self.trees.branch("b1")
+        worktree = branch.worktree
+        (worktree / "a.c").write_text("edited\n")
+        (worktree / "notes.txt").write_text("left behind\n")
+        branch.checkout(0)
+        self.assertEqual(git("rev-parse", "HEAD", repo=worktree).strip(), self.base)
+        self.assertEqual(git("status", "--porcelain", repo=worktree), "")
+        self.assertFalse((worktree / "notes.txt").exists())
+
+    def test_a_branch_without_a_release_is_judged_at_its_tip(self):
+        settings = self.trees.settings.model_copy(update={"branches": ("elsewhere",)})
+        release_lists(self.root / "lists", self.source, "elsewhere")
+        trees = KernelTrees(self.trees.repository.parent, settings, self.store)
+        trees.update()
+        branch = trees.branch("elsewhere")
+        tip = run(self.source, "rev-parse", "elsewhere").strip()
+        self.assertEqual(branch.releases, [])
+        self.assertEqual(branch.revisions, [Release("elsewhere", "", tip, 0)])
+        self.assertEqual(branch.landing([self.base]), {self.base: Landing(0, self.base, 1, None)})
 
     def test_a_commit_shared_by_branches_is_indexed_once(self):
         rows = self.store.backports()
-        self.assertEqual(rows.count((ELSEWHERE, self.hashes["root"], False)), 1)
-        self.assertIn((self.hashes["fix"], self.hashes["backport"], True), rows)
+        self.assertEqual(rows.count((ELSEWHERE, self.base, False)), 1)
+        self.assertIn((self.fix, self.backport, True), rows)
 
     def test_numbers_that_are_not_commits_are_not_indexed(self):
         self.assertNotIn("123456789012345", [upstream for upstream, _, _ in self.store.backports()])
 
     def test_commits_the_branch_gains_are_indexed_on_the_next_update(self):
         named = "b" * 40
-        commit(self.source, f"net: fix a bug\n\n(cherry picked from commit {named})\n")
+        gained = commit(self.source, f"net: fix a bug\n\n(cherry picked from commit {named})\n")
+        self.assertEqual(
+            self.trees.branch("b1").landing([named]), {named: Landing(2, None, 2, None)}
+        )
+        run(self.source, "tag", "b1_r3")
+        release_lists(self.root / "lists", self.source, "b1", "b2")
         self.trees.update()
-        self.assertEqual(self.trees.branch("b1").carriers([named]), {named: self.tip("b1")})
+        self.assertEqual(
+            self.trees.branch("b1").landing([named]), {named: Landing(2, gained, 3, None)}
+        )
 
     def test_a_rewritten_branch_is_read_again_and_forgotten_commits_stop_counting(self):
-        fix = self.hashes["fix"]
-        self.assertEqual(self.trees.branch("b1").carriers([fix]), {fix: fix})
         run(self.source, "reset", "--hard", "-q", "HEAD~2")
         named = "c" * 40
-        commit(self.source, f"net: fix a different bug\n\ncommit {named} upstream.\n")
+        gained = commit(self.source, f"net: fix a different bug\n\ncommit {named} upstream.\n")
+        run(self.source, "tag", "-f", "b1_r2")
+        release_lists(self.root / "lists", self.source, "b1", "b2")
         self.trees.update()
         branch = self.trees.branch("b1")
-        self.assertEqual(branch.carriers([fix]), {})
-        self.assertEqual(branch.carriers([named]), {named: self.tip("b1")})
-
-    def test_blobs_and_configuration_come_from_the_tip(self):
-        b1, b2 = self.trees.branch("b1"), self.trees.branch("b2")
-        shared = {".gitignore", "a.c", "arch/arm64/configs/gki_defconfig"}
-        self.assertEqual(b1.blobs.keys(), shared | {"Makefile"})
-        self.assertEqual(b2.blobs.keys(), shared | {"Makefile", "b2-only.c"})
-        self.assertEqual(b1.blobs["a.c"], b2.blobs["a.c"])
-        self.assertNotEqual(b1.blobs["Makefile"], b2.blobs["Makefile"])
-        self.assertEqual(self.trees.config("b1"), {"CONFIG_A": "y", "CONFIG_D": "y"})
-        self.assertEqual(self.trees.config("b2"), {"CONFIG_A": "y"})
+        self.assertEqual(branch.landing([named]), {named: Landing(1, gained, 2, None)})
+        self.assertEqual(branch.landing([self.fix]), {self.fix: Landing(2, None, 2, None)})
 
 
 if __name__ == "__main__":

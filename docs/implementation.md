@@ -4,8 +4,8 @@ Implementation details that `arch.md` does not cover. Newest section first.
 
 ## Release history
 
-Planned on 2026-12-02, before the code; the bullets say what is in place, and the numbers
-follow once it runs.
+Planned on 2026-12-02, before the code. The numbers are from the full CVE list on the same
+day, with no agent run.
 
 - **GKI release lists.** The release list of a kernel series is
   `https://source.android.com/static/docs/core/architecture/kernel/gki-<series>-release-builds.json`
@@ -17,21 +17,37 @@ follow once it runs.
   the last run is found. A branch the list names without releases has none. The site served
   the list as JSON and, hours later, as the page that shows the JSON in a code block, so
   `lpexpert.gki.read` takes both.
-- **Where a commit lands.** `Branch` walks the releases of its branch from the newest to
-  the oldest and keeps the set of commits of each: the commits between two releases are a
-  short range, so each step is one `git rev-list` over that range. A commit that leaves the
-  set at a step is in that release and every newer one. A commit that joins the set means
-  the branch lost history, which fails the run.
+- **Where a commit lands.** `landing()` answers, for a commit an announcement lists, which
+  release first has it, itself or as a backport. `KernelTrees.arrivals()` reads the history of
+  a branch once, with one `git rev-list` per release from the oldest on, and keeps the first
+  release that has each commit it can be asked about: the commits that name another, those
+  another names in full, and those the announcements list. The oldest release of
+  android16-6.12-2025-09 has 1.33 million commits and takes 4 seconds; the 35 releases after
+  it have 273 between them. A backport is found through the index by the first 11 characters
+  of the upstream commit, one indexed query per spelling. All of it is cached for the run and
+  dropped by `update()`. A branch without a release has its tip as its only revision.
 - **The revision of a verdict.** For a CVE, the first release that has every commit of one
-  series' fix is the first fixed release; the release before it is the one the verdict is
-  made on. With no fixed release, that is the newest release. The first release being
-  fixed means the branch was never affected.
-- **`prepare()`.** Every CVE without a verdict is judged on its revision: by the history,
-  by a verdict that holds from another revision, or by an agent. A verdict stays while its
-  revision and the CVE record are the same; when a new release moves the revision of an
-  affected verdict, the old one is the first candidate to hold for the new revision.
-- **Worktrees.** The agents of a branch work release by release: the worktree is checked
-  out at one revision, everything judged there is assessed, and the worktree moves on.
+  series' fix is the first fixed release; the release before it is the one the verdict is made
+  on. With no fixed release, that is the newest release. The first release being fixed means
+  the branch was never affected.
+- **Judging a release.** `_judge()` walks from that release down to the oldest. On each one
+  the history settles a bug from a later series that the release brings nothing of. Otherwise
+  a judgment an agent made there decides. Otherwise a judgment made on another release or
+  branch decides when it holds there: the affected files have the same blobs, the commits the
+  announcement lists are in both or in neither, and every configuration symbol the judgment
+  cites has the same value. Otherwise the release goes to an agent, and the walk stops there.
+  An affected or uncertain judgment ends the walk; a not affected one goes on to the older
+  releases, which is what lets the verdict say whether the branch was ever affected.
+- **What a run looks at.** `prepare()` takes the CVEs named with `--cve` and judges them
+  afresh. Then the CVEs whose agents ran earlier in the same run. Otherwise the CVEs without a
+  verdict, those with an affected verdict and no assessment, and those whose verdict names no
+  fixed release, because a new release moves the release such a verdict is made on. A verdict
+  is written only when it differs from the one stored.
+- **Rounds and worktrees.** `assess_branch` calls `prepare()`, groups what it returns by
+  release, checks the branch's worktree out at one release at a time, and runs the agents
+  there. Then it calls `prepare()` again on the CVEs that ran, because a judgment that a
+  release is not affected can send the question to an older one. An affected judgment writes
+  its verdict at once. A CVE whose agent failed waits for the next run.
 
 ## Command line
 
@@ -39,7 +55,7 @@ follow once it runs.
 | --- | --- |
 | `lpexpert` | Update, then analyze. |
 | `lpexpert update` | Mirror the list, fetch the clone, read the release lists, reset the worktrees, index new commits. |
-| `lpexpert analyze` | Analyze what is open on each branch: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
+| `lpexpert analyze` | Judge each branch release by release: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
 | `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |
 | `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
@@ -51,8 +67,9 @@ follow once it runs.
   prints one object per CVE and branch.
 - `-c/--config` names the configuration file and `-v/--verbose` shows every agent task.
 - Verdicts, orchlet's warnings, and errors go to stderr; `report` and `show` go to stdout.
-- The exit status is 1 when an assessment failed or a source could not be updated. A failed
-  assessment leaves its CVE without a verdict, and the next run takes it again.
+- The exit status is 1 when an agent task failed or a source could not be updated. A failed
+  triage leaves no judgment and a failed assessment leaves an affected verdict without one;
+  the next run takes both again.
 - git needs the proxy on this machine: `HTTPS_PROXY=http://127.0.0.1:7890 lpexpert`.
 - Each run keeps its attempts under `<data_dir>/runs/<id>/`: the prompt, the answer, the
   CLI's result object with its usage, and `events.jsonl`.
@@ -75,48 +92,62 @@ one machine can run.
 
 ### What the history settles
 
-`prepare()` goes through a branch's CVEs that have no verdict, and those with an affected or
-uncertain one, newest first. It writes a verdict without an agent when one follows from the
-history:
+`prepare()` goes through a branch's CVEs that have no verdict, newest first. Of the 19,978
+CVEs that are not rejected, this many get a verdict without an agent or go to one:
 
-- **A complete fix.** The fix commits of one kernel series form a group, because a fix can
-  have several commits and half of it fixes nothing. The branch is fixed when it carries
-  every commit of at least one group and no other group is only half here. The branch
-  carries a commit when the commit is in its history, or a backport in its history names it
-  as its source; a citation, a `Fixes:` tag for instance, does not count.
-- **A later introduction.** The branch is not affected when every introduction names a later
-  series than its own, no affected file is in the tree, and no commit of the branch carries
-  or cites a commit that introduced the bug. Of the 2,406 CVEs introduced after 6.12, this
-  settles 790 on android16-6.12-2025-09. For 29 of the rest a commit of the branch cites
-  the introduction, and one of them, CVE-2026-98928, turned out affected: ACK had backported
-  the code the bug is in.
+| Branch | Releases | Fixed in the first | Not introduced | Judged on an older release | On the newest |
+| --- | --- | --- | --- | --- | --- |
+| android16-6.12-2025-09 | 36 | 8,478 | 790 | 70 | 10,640 |
+| android16-6.12-2025-12 | 52 | 9,214 | 790 | 67 | 9,907 |
+| android16-6.12-2026-09 | 18 | 11,280 | 788 | 37 | 7,873 |
+| android17-6.18-2026-09 | 18 | 11,912 | 250 | 48 | 7,768 |
 
-| Branch | Fixed | Not introduced | Left for an agent |
-| --- | --- | --- | --- |
-| android16-6.12-2025-09 | 8,553 | 790 | 10,635 |
-| android16-6.12-2025-12 | 9,286 | 790 | 9,902 |
-| android16-6.12-2026-09 | 11,321 | 788 | 7,869 |
-| android17-6.18-2026-09 | 11,959 | 250 | 7,769 |
+- **Fixed in the first release.** The branch was never affected. The fix commits of one kernel
+  series form a group, because a fix can have several commits and half of it fixes nothing; the
+  first release carries the fix when it has every commit of at least one group. A release has
+  a commit when the commit is in its history, or a backport in its history names it as its
+  source; a citation, a `Fixes:` tag for instance, does not count.
+- **Not introduced.** Every introduction names a later series than the branch's own, no
+  affected file is in the release, and no commit of the release carries or cites a commit that
+  introduced the bug. The last part matters because ACK backports features from later series:
+  29 CVEs have a commit of android16-6.12-2025-09 that cites the introduction, and one of
+  them, CVE-2026-98928, turned out affected.
+- **Judged on an older release.** The fix lands in a later release, so the one before it is
+  the last that may carry the bug.
+- **Judged on the newest release.** No release of the branch carries a complete fix, which is
+  what happens to a bug the branch never had: its fix is not backported to a kernel series
+  that is not affected.
 
-The first pass takes about 20 seconds per branch, most of it writing the verdicts. Later
-runs check only the affected and uncertain verdicts against the history and write nothing
-unless a fix has landed.
+The last two columns are 36,410 triages for a first pass on four branches, before any
+judgment can hold from another branch. The android16 branches are snapshots of one kernel, so
+a judgment made on one holds on the others for most CVEs; how many that saves has to be
+measured on a real batch. The walk below the judged release costs at most 1,114, 1,332, 400,
+and 442 more judgments on the four branches, and only where the agent finds the newer release
+not affected: for more than 92 of 100 CVEs the affected files are the same in every older
+release.
 
-### Verdicts that hold for another branch
+`prepare()` takes about 15 seconds per branch over the whole list, after 4 to 5 seconds for
+the history scan and 10 to 30 for looking up every affected file in every release. A later
+round of the same run has all of that cached and writes nothing unless a judgment moved.
 
-The android16 branches are snapshots of one kernel, so most CVEs have the same code on each.
-A verdict an agent made on one branch is written for another when every affected file has
-the same blob on both and every configuration symbol the verdict cites has the same value in
-both GKI configurations. The verdict has to rest on that alone, and on commits the
-announcement lists, which the history treats alike on every branch; an agent often cites
-the absent fix commit. A verdict that reasons about any other commit is made anew. The
-same code under the same configuration is affected the same way. The verdict records
-`agent on <branch>` and keeps the session of the agent that made it; its LPE assessment
-comes along.
+### Judgments that hold elsewhere
+
+The android16 branches are snapshots of one kernel, so most CVEs have the same code on each,
+and a release changes few files. A judgment an agent made on one release is used for another,
+on the same branch or on another, when every affected file has the same blob on both, the
+commits the announcement lists are in both or in neither, and every configuration symbol the
+judgment cites has the same value in both GKI configurations. A judgment has to rest on that
+alone and on commits the announcement lists; an agent often cites the absent fix commit. A
+judgment that reasons about any other commit is made anew. The same code under the same
+configuration is affected the same way.
 
 The configuration matters: `CONFIG_TLS` is a module in android16-6.12-2025-12 and absent from
-android16-6.12-2026-09. So an affected verdict, and one that blames the configuration, has
-to cite a `config` item, and an answer without one is refused.
+android16-6.12-2026-09. So an affected verdict, and one that blames the configuration, has to
+cite a `config` item, and an answer without one is refused.
+
+The verdict records `agent on <branch>` when it rests on a judgment made there, and keeps the
+session of the agent that made it. An LPE assessment is taken over the same way, when what it
+rests on is the same at the release of the new verdict.
 
 ### Agents
 
@@ -126,7 +157,7 @@ to cite a `config` item, and an answer without one is refused.
   affected verdict, no reason on a not affected one, no summary, no evidence, or no `config`
   item where the verdict depends on one. A refused answer is a failed attempt, and orchlet
   hands its error to the agent with the next attempt.
-- An affected verdict starts a second agent in a fresh session, which judges the
+- An affected judgment starts a second agent, on the same release, which judges the
   reachability from an untrusted app, the primitive the bug gives, and the mitigations in the
   tree, and rates the LPE potential high, medium, low, none, or unknown. An app that cannot
   reach the bug makes the rest moot, so that is the first question and the steps stop at the
@@ -177,14 +208,18 @@ unknown rating before acting on its label.
 
 ### Flow
 
-orchlet runs one flow per invocation. It walks the configured branches in order, calls
-`prepare()` for each, and maps an `assess` flow over the work: the triage agent, the verdict
-written, then for an affected verdict the LPE agent and its assessment. Members settle
+orchlet runs one flow per invocation. It walks the configured branches in order and runs
+`assess_branch` on each. `prepare()` decides what needs an agent and on which release, the
+work is grouped by release, the branch's worktree is checked out at one release at a time,
+and an `assess` flow is mapped over the work of that release: the triage agent and its
+judgment, then for an affected judgment the LPE agent and its assessment. Members settle
 independently; a failed one is logged with its CVE and counted, and the command exits with 1.
 
-A run that stops after the verdict and before the assessment, or an assessment that fails,
-leaves an affected verdict without one. The next run takes these first, before any CVE
-without a verdict, and runs only the assessment for them.
+When the agents of a round are done, `prepare()` looks at the same CVEs again, because a
+judgment that a release is not affected can leave an older release to judge. A CVE whose agent
+failed is not asked again in that run. A run that stops after an affected judgment and before
+its assessment leaves an affected verdict without one; the next run takes these first, before
+any CVE without a verdict, and runs only the assessment for them.
 
 orchlet fingerprints what a flow or task receives, so a flow gets data only: `Plan` carries
 the backend and the settings, and `assess` builds the agent definitions from them.
@@ -205,16 +240,20 @@ the backend and the settings, and `assess` builds the agent definitions from the
   as written, with the commit that names it. A name is a backport when it has the form
   `(cherry picked from commit X)`, `commit X upstream.`, or `[ Upstream commit X ]`; anything
   else, such as a `Fixes:` tag, only cites the commit. The difference matters: a backport of
-  a fix is the fix, a `Fixes:` tag that names it is not. A first index of a branch reads
-  about 400,000 commits and takes 45 seconds; later updates read only the new commits, and
-  a branch whose tip no longer descends from the indexed one is read whole again.
+  a fix is the fix, a `Fixes:` tag that names it is not. The index of the four branches has
+  570,000 rows. A first index of a branch reads about 400,000 commits and takes 45 seconds;
+  later updates read only the new commits, and a branch whose tip no longer descends from the
+  indexed one is read whole again.
 - **Rows are shared.** The `backport` table has no branch column. Whether a row belongs to
-  a branch is decided when it is used, by the set of the branch's commits, so a commit shared
-  by branches is stored once and rows of vanished commits do no harm.
-- **`Branch`.** Building one costs about 6 seconds: the set of commits (`git rev-list`), the
-  files (`git ls-tree`), and the rows whose commit is in that set, bucketed by the first 11
-  digits of the named hash. Announcements from 2024 abbreviate hashes, so a lookup first
-  expands abbreviations with one `git cat-file --batch-check`, then matches a name by prefix.
+  a branch is decided when it is used, by the first release of the branch that has the
+  commit naming the other, so a commit shared by branches is stored once and rows of
+  vanished commits do no harm. A row is found by the first 11 digits of the named hash, with
+  an indexed query.
+- **`Branch`.** Building one costs a `git rev-parse`. What it knows is looked up when a CVE
+  needs it and kept for the run: where each listed commit lands, the blob of a file at a
+  release (thousands of paths per `git cat-file --batch-check`), the configuration, and the
+  version. Announcements from 2024 abbreviate hashes, so a spelling is expanded with one
+  `git cat-file --batch-check` before it is matched by prefix.
 
 `lpexpert.toml` names the branches under `[kernel]`. The first clone of the four branches is
 4.6 GB, and each worktree adds 1.7 GB.
