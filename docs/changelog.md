@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-02
 
+- Build the disk of a device: the partitions Cuttlefish names, each one image, 1.9 GB on disk.
 - Unpack the archives of Google's repository in one module, `archives`, for the SDK, the NDK,
   and a Cuttlefish build.
 - Restore the `[exploit]` settings to the configuration file: the commit that added
