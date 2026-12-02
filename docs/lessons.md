@@ -66,3 +66,20 @@
 - Two definitions that both fit make a rating wander between runs. "Reachable by privileged
   code only" sat under none while "only with access an app lacks" sat under low, so one CVE
   came out either way; separate ratings by one question at a time.
+- A rule without a directory is the whole disk. `Write` in the allowlist let an agent create
+  a file anywhere its user could, on the host: the file tools are not sandboxed, only Bash
+  is. Name the directory in the rule (`Write(//<dir>/**)`), and probe each new tool from
+  inside the agent before the first real run.
+- A script an agent may run is a program it can replace, and a compiler is a program runner
+  (`-fplugin`, `-wrapper`, `-specs`). Neither belongs in a sandbox that shares a user with
+  the host. Let the agent create files and have the harness act on them.
+- A file to poll needs a wait, and the CLI blocks a standalone `sleep` past a few seconds.
+  A conversation of turns, each ending in a request, needed nothing the backend did not
+  already have.
+- A pointer the agent can rewrite is configuration it controls. The `.git` file of a linked
+  worktree names the git directory, and the configuration there can make `git diff` run a
+  program. Walk the attack through by hand first: it showed what the probes had to aim at,
+  and that two layers, the sandbox and the file tools, each refuse `.git`.
+- `session=None` handed to orchlet is not "no session": an agent definition then fails with
+  "requires a session policy". The default is `FreshSession()`, and a later turn passes
+  `FixedSession(id)`.

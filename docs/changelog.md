@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-02
 
+- Probe the sandbox for the agent that has the file tools: a bare `Write` rule let it write
+  on the host, so the rule names the working directory; an assignment in front of a command
+  takes it out of the allowlist; `.git` can be neither written nor redirected to a fake git
+  directory.
 - Try an exploit for every CVE whose LPE potential asks for one, on the last affected
   release: an agent writes it and asks for a run at the end of a turn, and lpexpert alone
   compiles it, runs it on a device, decides what it proved from two secrets the device holds,

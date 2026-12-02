@@ -490,6 +490,29 @@ Run again on 2026-12-02, after the host was given passwordless `sudo`:
 
 What remains is the working directory itself, which stays writable.
 
+Run a third time on 2026-12-02 for the agent that writes an exploit, which also has the file
+tools and rules of its own:
+
+| Probe run by the agent | Outcome |
+| --- | --- |
+| `Write` of a file outside the working directory, by absolute path and by `..`, with a bare `Write` rule | **Written on the host.** The file tools are not sandboxed; only their rules hold them |
+| The same with `Write(//<working directory>/**)` | Denied by the permission mode |
+| `Write` inside the working directory, relative and absolute, in a directory that did not exist yet | Written |
+| `Write` and `Edit` on `<working directory>/.git`, under the rule that covers the directory | Denied |
+| `git log --format=... --output=.git` | `Read-only file system` |
+| `bash x.sh`, `./x.sh`, and `. x.sh` for a script the agent wrote | Denied |
+| `FOO=bar git log -1`, and `GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=/usr/bin/id git diff` | Denied: an assignment in front of a command takes it out of the allowlist |
+| `cat x.sh` | Allowed: the CLI lets a command it classes as read-only through without a rule |
+| `sudo -n id` | Denied |
+| Read outside the working directory | Denied |
+| A second `claude -p --resume <session>` with a new message | Answered from the first turn's context |
+
+The `.git` probes were aimed at one path. In a linked worktree `.git` is a file that names
+the git directory, and the configuration of a git directory can make a listed command run a
+program: `git diff` through `diff.external`, `git log --format=%G?` through `gpg.program`.
+Done by hand outside the sandbox, with a fake git directory beside the pointer, `git diff`
+ran the program it named. Inside, both layers refuse to touch `.git`.
+
 On Linux the sandbox needs `bubblewrap` and `socat`. Ubuntu 24.04 additionally needs an
 AppArmor profile that grants `bwrap` user namespaces; its other container tools ship with
 the same template.
