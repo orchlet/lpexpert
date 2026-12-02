@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-02
+
+- Plan the rest before building it: judge whether a branch was ever affected and name its
+  last affected release, run the exploit against the official image of that release in
+  QEMU, and take the Android image from public prebuilt parts instead of building it.
+
 ## 2026-12-01
 
 - Tell low and none apart by what a local attacker with more access than an app would gain;

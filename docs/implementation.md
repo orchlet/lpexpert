@@ -2,6 +2,32 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## Release history
+
+Plan of 2026-12-02, written before the code; the measured numbers follow once it runs.
+
+- **`lpexpert.gki`.** The release list of a kernel series is
+  `https://source.android.com/static/docs/core/architecture/kernel/gki-<series>-release-builds.json`
+  (`android16-6_12`), a document that names each branch with its releases: the tag, the
+  date, the commit, and the number of the build that made the kernel. `lpexpert update`
+  reads the list of every configured branch into the table `release` and fails when a tag
+  of the list resolves to another commit in the clone than the list says.
+- **Where a commit lands.** `Branch` walks the releases of its branch from the newest to
+  the oldest and keeps the set of commits of each: the commits between two releases are a
+  short range, so each step is one `git rev-list` over that range. A commit that leaves the
+  set at a step is in that release and every newer one. A commit that joins the set means
+  the branch lost history, which fails the run.
+- **The revision of a verdict.** For a CVE, the first release that has every commit of one
+  series' fix is the first fixed release; the release before it is the one the verdict is
+  made on. With no fixed release, that is the newest release. The first release being
+  fixed means the branch was never affected.
+- **`prepare()`.** Every CVE without a verdict is judged on its revision: by the history,
+  by a verdict that holds from another revision, or by an agent. A verdict stays while its
+  revision and the CVE record are the same; when a new release moves the revision of an
+  affected verdict, the old one is the first candidate to hold for the new revision.
+- **Worktrees.** The agents of a branch work release by release: the worktree is checked
+  out at one revision, everything judged there is assessed, and the worktree moves on.
+
 ## Command line
 
 | Command | What it does |
