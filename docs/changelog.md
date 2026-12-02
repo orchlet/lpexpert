@@ -6,6 +6,9 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Put the kernel tree back after every CVE: the agent that writes has a shell, and the tree
+  is shared by every CVE of a release, so what its commands did to the tree was left for the
+  next CVE to read. The tree is checked out again, clean, after each one.
 - Give the evaluator and the reflection no shell: the sandbox of the CLI lets a few commands
   through without a rule, a shell redirect among them, so a reviewer with a shell could have
   written where its rules let no file tool write, the exploit included. They read with the
