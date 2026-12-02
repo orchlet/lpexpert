@@ -147,6 +147,9 @@ image on the kernel of a GKI release, in QEMU.
 - **The web.** The three agents get the CLI's `WebSearch` and `WebFetch`, which the CLI refuses
   in the mode that never asks unless a rule lets them through. The prompt forbids copying an
   exploit for the CVE that someone else wrote, and asks the account to name what it read. The
+  exploit agent is told to search early for how bugs like its own were exploited and how an
+  app gets a kernel address past KASLR: the two first real rounds had the tools and never
+  searched, and ended where the tree ends, with no kernel address. The
   agents that triage and assess have no web tools, so that the cost of a verdict stays what
   was measured; `[claude]` can give them any tool.
 - **Documents.** Every agent writes its analysis into markdown and keeps its last message to

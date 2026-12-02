@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Tell the exploit agent to search the web early for how bugs like its own were exploited and
+  how an app gets a kernel address past KASLR. The first two real rounds had the tools for it
+  and never searched, and both ended with no kernel address.
 - On a cut, run the exploit only when the agent has changed it since its round began. From
   the second round on `exploit/` holds the last round's exploit, and the first real cut in a
   second round ran it again, for a report nobody had asked for; the agent is told instead
