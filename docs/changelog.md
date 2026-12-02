@@ -6,6 +6,12 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Start a step again from scratch when its agent fails: when an agent's CLI exits on an
+  error the step begins again in a new session, with the worktree put back to where the step
+  began (the exploit as the round before left it, and no half-written document), at most
+  `attempts` times; then the CVE is `failed` and its record says which agent failed and how.
+  An exploit agent that keeps answering with something other than the object asked for ends
+  only its round: what its runs proved still counts.
 - Keep what every round left with the materials and gather it on one page:
   `exploits/<CVE>/<branch>/round-N/` gets the exploit's files and the round's documents as
   each step of the round ends, `exploit/` the files as the last round left them, and
