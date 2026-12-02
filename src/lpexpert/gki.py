@@ -107,6 +107,7 @@ def download(url: str, path: Path) -> None:
 
     A try that fails leaves nothing behind, so a file that is there is whole.
     """
+    path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
     for left in range(TRIES, 0, -1):
         try:
@@ -125,6 +126,5 @@ def artifact(build: int, target: str, name: str, directory: Path) -> Path:
     """A file of a public build under ``directory``, fetched where it is not there yet."""
     path = directory / name
     if not path.is_file():
-        path.parent.mkdir(parents=True, exist_ok=True)
         download(artifact_url(build, target, name), path)
     return path

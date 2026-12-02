@@ -28,6 +28,9 @@ Newest first.
   whether it proved privilege.
 - Fetch the artifacts of an official GKI build: the page of an artifact says where it is, a
   failed download leaves nothing behind, and a file that is there is not fetched again.
+- Add the runner app: an APK with no permissions that starts the exploit shipped as its
+  native library and keeps what it prints. The Android SDK it needs is fetched from
+  Google and checked against the repository's SHA-1.
 
 ## 2026-12-01
 

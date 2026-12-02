@@ -21,7 +21,9 @@ that preceded it; the numbers of the code follow once it runs.
   configuration. The viewer page of an artifact embeds a signed storage URL that lasts a day.
 - **SDK.** build-tools and a platform from `dl.google.com/android/repository`, for the runner
   APK: `aapt2`, `d8`, `zipalign`, `apksigner`, and `android.jar`. The JDK on the host compiles
-  the Java and `aarch64-linux-gnu-gcc` the exploit.
+  the Java and `aarch64-linux-gnu-gcc` the exploit (`libc6-dev-arm64-cross` is needed with
+  it). `lpexpert.runner.Runner` fetches the two archives, checks their SHA-1, and builds the
+  template and the key once; packaging an exploit then takes 0.3 seconds.
 
 ### Device
 
