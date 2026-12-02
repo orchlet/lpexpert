@@ -168,7 +168,9 @@ image on the kernel of a GKI release, in QEMU.
 - **Time.** `timeout` is the time for the work of one step: the turns and runs of a round,
   an evaluation, or a reflection. No turn gets more than `turn` seconds or than the time
   left. After a run, a turn with less than ten minutes left asks for the last word. A try
-  that runs out of time is not a failure: it is the cut above.
+  that runs out of time is not a failure: it is the cut above. Two turns come on top of
+  `timeout`: the closing turn, and each turn that follows a reminder; each may take `turn`
+  seconds.
 - **No program of its own.** The agent gets neither a compiler nor a script to call: only
   read-only git, what the CLI lets through as read-only, and file tools scoped to where it
   may write: for the exploit agent `exploit/` and `notes/`, for the reviewers `notes/` (and

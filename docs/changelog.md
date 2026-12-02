@@ -6,6 +6,12 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Ask an agent for what it ended without: a last word that comes without its document gets
+  the same session back with a message saying so, up to three times, and so does a message
+  that is not the JSON object. An exploit agent whose time ran out without its last word
+  gets one turn more for its account and its last word, also when the turn that was to give
+  it was cut. After three tellings the round goes on without the document; an agent that
+  never ends a turn properly leaves the CVE `failed`, with the reason.
 - Take a CVE in rounds, with three agents: one writes the exploit, a second judges whether
   the success it claims is real, a third looks at a failure and says whether another round
   is worth trying. What the device said about every run is written to `notes/round-N/RUNS.md`
