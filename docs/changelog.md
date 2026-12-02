@@ -26,6 +26,8 @@ Newest first.
 - Plan the device and the exploit stage: what is spliced from which public build, how the
   guest is booted and snapshotted, how an exploit runs as an app, and how the harness decides
   whether it proved privilege.
+- Fetch the artifacts of an official GKI build: the page of an artifact says where it is, a
+  failed download leaves nothing behind, and a file that is there is not fetched again.
 
 ## 2026-12-01
 
