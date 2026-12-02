@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-02
 
+- Say how to get the LPE assessment that a named CVE lacks: `lpexpert analyze --cve ID`.
 - Let orchlet fingerprint what the exploit flow is given: a device holds an emulator, a
   hub, and a lock, none of which can be pickled, which ended the first real exploit run
   before its first attempt. A device is compared by what it is made of.
