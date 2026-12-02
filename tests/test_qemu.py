@@ -11,7 +11,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, Run
-from lpexpert.qemu import ADB_PORT, Adb, Console, QemuDevice, oldest, probe, seen
+from lpexpert.cuttlefish import Image
+from lpexpert.qemu import (
+    ADB_PORT,
+    Adb,
+    Console,
+    DeviceSettings,
+    QemuDevice,
+    oldest,
+    probe,
+    seen,
+)
+from lpexpert.runner import Runner
+from lpexpert.splice import Splice
+from lpexpert.toolchain import Toolchain
+from orchlet.checkpoints import fingerprint
 
 MARK = "a1b2c3d4e5f6"
 MARKED = re.compile(rb'echo "(LPX\d{5})""(\d{4}END)"\$\?')
@@ -335,6 +349,23 @@ class CheckTests(unittest.TestCase):
     def test_a_device_on_which_no_other_domain_reads_the_escaped_secret_is_refused(self):
         with self.assertRaises(RuntimeError):
             Checked(Oracle("shell"), Path("/nowhere")).check()
+
+
+class FingerprintTests(unittest.TestCase):
+    def device(self, tag: str) -> QemuDevice:
+        image = Image(Path("/nowhere"), 1)
+        splice = Splice(image, tag, 1, Path("/gki"), Path("/splice"))
+        return QemuDevice(
+            DeviceSettings(),
+            splice,
+            Path("/lab"),
+            Runner(Path("/runner")),
+            Toolchain(Path("/toolchain")),
+        )
+
+    def test_orchlet_can_tell_a_device_from_another_though_one_holds_a_lock(self):
+        self.assertEqual(fingerprint(self.device("b1_r1")), fingerprint(self.device("b1_r1")))
+        self.assertNotEqual(fingerprint(self.device("b1_r1")), fingerprint(self.device("b1_r2")))
 
 
 if __name__ == "__main__":

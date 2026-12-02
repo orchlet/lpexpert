@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Let orchlet fingerprint what the exploit flow is given: a device holds an emulator, a
+  hub, and a lock, none of which can be pickled, which ended the first real exploit run
+  before its first attempt. A device is compared by what it is made of.
 - Keep what an exploit printed before it died: its stdout is a pipe and C libraries buffer
   it, so lpexpert links a line-buffered stdout into every exploit; and keep no more than 64
   KiB of it.

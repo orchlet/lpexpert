@@ -432,6 +432,14 @@ class QemuDevice:
     def __str__(self) -> str:
         return self.describe()
 
+    def __getstate__(self) -> dict[str, Any]:
+        """What orchlet fingerprints a flow's inputs by. A device is the same when what it is
+        made of is the same; the emulator it happens to run cannot be pickled, and is not it."""
+        state = dict(self.__dict__)
+        for running in ("_process", "_hub", "_running"):
+            del state[running]
+        return state
+
     def boot(self) -> None:
         """Have the guest up from its snapshot. On a release's first time, splice it, boot it
         from cold, and save the snapshot."""

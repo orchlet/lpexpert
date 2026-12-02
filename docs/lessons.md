@@ -116,3 +116,7 @@
   staged from "the file up to this line" dropped a section that lay after the one it meant
   to leave out. Check every intermediate version with `git show` against the file it came
   from before going on, and repair by a new commit.
+- A stand-in that is easier to handle than the real thing hides what a framework needs. The
+  fake device, a bag of lists, went through orchlet's fingerprint of flow inputs; the real
+  one holds a lock and could not be pickled, and the first real run died before its first
+  attempt. Fingerprint a real object once in a test, and run the whole command once.
