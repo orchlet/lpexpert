@@ -191,7 +191,8 @@ image on the kernel of a GKI release, in QEMU.
   one whose process was killed. The first prompt says how long the round is and when a turn
   is cut. The session of a first turn that was cut is read from the command orchlet wrote
   down as it launched it (`lpexpert.claude.session_of`), since a killed turn says nothing
-  else.
+  else. A cut leaves nothing in the store, so the log says which agent was cut and after how
+  many seconds.
 - **Time.** `timeout` is the time for the work of one step: the turns and runs of a round,
   an evaluation, or a reflection. No turn gets more than `turn` seconds or than the time
   left. After a run, a turn with less than ten minutes left asks for the last word. A try

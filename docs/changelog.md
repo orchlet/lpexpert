@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Say in the log when a turn is cut, and whose: it was the only thing a run did that lpexpert
+  did not report, and the line orchlet prints for it reads as a failure.
 - Let an exploit run for three minutes instead of one. The emulator is slow enough that a
   race got about a thousand attempts in a minute; the exploit agent of the first real round
   ran out of the minute and said so.
