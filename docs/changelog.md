@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Say `nothing was kept` on a CVE's page for a round that left nothing, instead of a line
+  that ends in a bare dot. The first run of the evaluator on a real agent, with the others
+  stood in for, showed it.
 - Have the first round of a CVE search the web before it reads the tree and write what it
   finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after it read.
   The exploit agents had the tools and, told to search early, never searched: a two-minute
