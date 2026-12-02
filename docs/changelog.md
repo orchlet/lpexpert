@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Ask the page of a build's artifact up to three times: the site answers 503 for a moment now
+  and then, which left a release without a device.
 - Link the exploit with bionic through the Android NDK, fetched and checked like the SDK:
   a binary linked with glibc dies at once as an app, at the `rseq` its start calls for.
 - Probe the sandbox for the agent that has the file tools: a bare `Write` rule let it write

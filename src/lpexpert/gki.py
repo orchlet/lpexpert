@@ -4,6 +4,7 @@ and the artifacts of such a build."""
 import html
 import re
 import shutil
+import time
 import urllib.request
 from collections.abc import Mapping
 from http.client import HTTPException
@@ -23,6 +24,7 @@ _SHOWN = re.compile(r"<devsite-code>.*?<code[^>]*>(.*?)</code>", re.DOTALL)
 VIEWER = "https://ci.android.com/builds/submitted/{build}/{target}/latest/{artifact}"
 _EMBEDDED = re.compile(r"var JSVariables = (\{.*?\});", re.DOTALL)
 TRIES = 3
+PAUSE = 3
 
 
 class _Build(BaseModel):
@@ -91,15 +93,28 @@ def artifact_url(build: int, target: str, artifact: str, viewer: str = VIEWER) -
     artifact is. A missing artifact has a page without a URL.
     """
     page_url = viewer.format(build=build, target=target, artifact=artifact)
-    with urllib.request.urlopen(page_url, timeout=60) as response:
-        page = response.read().decode("utf-8")
-    found = _EMBEDDED.search(page)
+    found = _EMBEDDED.search(_fetched(page_url))
     assert found is not None, f"{page_url} embeds no data"
     shown = _Viewer.model_validate_json(found[1])
     assert shown.build_id == str(build) and shown.artifact == artifact
     if not shown.artifact_url:
         raise LookupError(f"build {build} of {target} has no artifact {artifact}")
     return shown.artifact_url
+
+
+def _fetched(url: str) -> str:
+    """The text of a page, asked for again when it does not come: the site of the build
+    viewer answers 503 for a moment now and then."""
+    left = TRIES
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=60) as response:
+                return response.read().decode("utf-8")
+        except OSError, HTTPException:
+            left -= 1
+            if left == 0:
+                raise
+            time.sleep(PAUSE)
 
 
 def download(url: str, path: Path) -> None:

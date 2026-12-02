@@ -1,7 +1,11 @@
 import tempfile
+from email.message import Message
+from io import BytesIO
 import unittest
+import urllib.request
 from unittest import mock
 from pathlib import Path
+from urllib.error import HTTPError
 
 from lpexpert.gki import artifact, artifact_url, download, list_of, read
 from lpexpert.store import Release
@@ -78,6 +82,28 @@ class GkiTests(unittest.TestCase):
                 "System.map",
                 viewer=f"file://{FIXTURES}/build_artifact_missing.html",
             )
+
+    def test_a_page_the_site_answers_503_is_asked_for_again(self):
+        page = f"file://{FIXTURES}/build_artifact.html"
+        open_ = urllib.request.urlopen
+        asked = 0
+
+        def flaky(url: str, timeout: int) -> object:
+            nonlocal asked
+            asked += 1
+            if asked == 1:
+                refused = HTTPError(url, 503, "Service Unavailable", Message(), BytesIO())
+                self.addCleanup(refused.close)
+                raise refused
+            return open_(url, timeout=timeout)
+
+        with (
+            mock.patch("lpexpert.gki.urllib.request.urlopen", side_effect=flaky),
+            mock.patch("lpexpert.gki.time.sleep"),
+        ):
+            url = artifact_url(17084295, "kernel_aarch64", "System.map", viewer=page)
+        self.assertIn("/17084295/", url)
+        self.assertEqual(asked, 2)
 
     def test_an_artifact_that_is_there_is_not_fetched_and_a_failed_download_leaves_nothing(self):
         with (
