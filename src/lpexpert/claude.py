@@ -186,6 +186,17 @@ class ClaudeBackend(AgentBackend):
         return _decode(stdout, stderr, code, session_id, emit)
 
 
+def session_of(launch: Path) -> str | None:
+    """The session a turn's command started or went on with, for a turn that was killed before
+    it could say: orchlet writes the command down before it runs it."""
+    written: Any = json.loads(launch.read_text())
+    command: list[Any] = written.get("command") or []
+    for flag in ("--session-id", "--resume"):
+        if flag in command:
+            return command[command.index(flag) + 1]
+    return None
+
+
 def _final_result(stdout: str) -> dict[str, Any]:
     """The CLI's closing result object, or an empty mapping when it printed none."""
     try:

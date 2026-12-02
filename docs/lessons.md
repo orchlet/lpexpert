@@ -125,6 +125,16 @@
   an agent that noted something about one CVE would have handed it to the agents of every
   other. That a flag (`--bare`) turns it off was read as if it were in force. Put a marker
   into everything a backend may load, and ask a fresh agent for it.
+- A retry is not harmless because it is a policy. The retry of a turn that ran out of time
+  started the same turn again from scratch, for the same hour, so `timeout` meant two hours
+  and two agents' work. Retry only what a retry can mend, and give a try no more time than
+  is left.
 - An option that narrows must not fail where it does not apply. `--cve` stopped with an
   assertion on the first branch the CVE had never been affected by, and the branches after
   it were never reached. Settle everything a run will do before it starts any of it.
+- An agent that is not told its time spends all of it. Told to establish what an app can
+  reach, one turn read and thought for an hour, up to 85k tokens in a single answer, and
+  wrote no file. Say how long the attempt is, and let the harness end a turn itself.
+- The newest file is not the one being watched. A retry had started a second session, and
+  an hour of it was read as the continuation of the first. Follow a run by its events, and
+  know how many tries a task has had before reading its transcript.

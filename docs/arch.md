@@ -166,6 +166,10 @@ one CVE at a time. It never touches the device: it puts the exploit's C files in
 and ends its turn with a request to run. The harness compiles them, runs the result on the
 device as an untrusted app, and answers with what the exploit printed, how it ended, and the
 end of the kernel log; the same conversation goes on until the agent gives its last word.
+Each turn has a limit of its own: one that is still going when it runs out is cut, the
+harness runs whatever the agent has in the directory by then, and the conversation goes on
+from there, since an agent can think for twenty minutes at a stretch and a turn that never
+ends would take the whole attempt.
 
 The device holds two secrets before each run, new every time: one that only uid 0 can read
 and one that only a process outside the app's SELinux domain can read. An exploit proves

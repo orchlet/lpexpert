@@ -65,8 +65,10 @@ memory = 4096
 images = { "android17-6.18-2026-09" = 17087704, "android16-6.12-2025-09" = 15581820 }
 
 [exploit]
-# How many tries each turn of the agent gets, and the seconds allowed per CVE, every turn
-# and run together; an LPE potential in the list is what makes a CVE wait for an exploit.
+# How many tries each turn of the agent gets, the seconds allowed per CVE (every turn and run
+# together) and per turn: a turn still going after `turn` seconds is cut, and what it left in
+# exploit/ is run. An LPE potential in the list is what makes a CVE wait for an exploit.
 attempts = 2
 timeout = 7200
+turn = 1800
 potentials = ["high", "medium"]

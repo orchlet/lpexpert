@@ -136,6 +136,18 @@ image on the kernel of a GKI release, in QEMU.
   with what the exploit printed, how it ended, and the end of the kernel log. The agent goes
   on in the same conversation, with its files where it left them, until it ends a turn with
   its last word (`run: false` with an outcome, a summary, and a blocker) or its time is up.
+- **A turn that does not end is cut.** A turn may take `turn` seconds. One still going then
+  is killed, lpexpert compiles and runs what is in `exploit/` as if the agent had asked (or
+  notes that there is nothing there), and the next turn resumes the same session with the
+  result: the CLI keeps a session as it goes, and `--resume` continues one whose process was
+  killed. The first prompt says how long the attempt is and when a turn is cut. The session
+  of a first turn that was cut is read from the command orchlet wrote down as it launched
+  it (`lpexpert.claude.session_of`), since a killed turn says nothing else.
+- **Measured on the first real batch** (CVE-2026-64560 on `android16-6.12-2025-09_r38`, at
+  the `xhigh` effort of the user's settings, before turns were cut): one turn ran for the
+  whole hour of the attempt and wrote no file; 24 answers from the model, 227k output
+  tokens, of which the longest single one thought for 17 minutes; a retry then ran a second
+  hour in a fresh session (174k output tokens), to the same end. No run was made.
 - **No program of its own.** The agent gets neither a compiler nor a script to call: only
   read-only git, what the CLI lets through as read-only, and file tools scoped to its
   working directory. It can write files, so a script in its working directory could be
@@ -147,10 +159,13 @@ image on the kernel of a GKI release, in QEMU.
   resumed session was the shorter road: orchlet continues a backend session with a fixed
   session policy, and the CLI's `--resume` picks the conversation up in about 10 seconds.
   It needs the session kept, so this agent runs with `transcripts` on.
-- **Time.** `timeout` is for the whole CVE, every turn and run together. Each turn gets what
-  is left. After a run, a turn that says less than ten minutes are left asks for the last
-  word. An agent that fails before its first run leaves no record and is counted, as in the
-  analysis; one that fails after a run gets a record with what the runs proved.
+- **Time.** `timeout` is for the whole CVE, every turn and run together, and no turn gets
+  more than `turn` seconds or than the time left. A try that runs out of time is not tried
+  again: it is the cut above. One that fails for any other reason is, up to `attempts` tries
+  in all, in the session the turn had. After a run, a turn with less than ten minutes left
+  asks for the last word; a cut then ends the attempt. An agent that fails before its second
+  turn leaves no record and is counted, as in the analysis; one that fails later gets a
+  record with what the runs proved.
 - **Attempts.** What every branch will do is settled before the first device boots: a CVE
   named with `--cve` is taken on each branch it was ever affected on, whatever its LPE
   potential, and the run stops at once when it lacks a verdict or an LPE assessment on one of
@@ -260,8 +275,9 @@ one machine can run.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `attempts` | `2` | Tries per turn of the agent, the first included |
+| `attempts` | `2` | Tries per turn of the agent, the first included; a try that runs out of time is not tried again |
 | `timeout` | `7200` | Seconds per CVE, every turn and run together |
+| `turn` | `1800` | Seconds a turn may take before it is cut and what it left is run |
 | `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
 
 Attempts run one at a time, so there is no concurrency to set.

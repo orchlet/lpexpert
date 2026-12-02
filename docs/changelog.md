@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-02
 
+- Cut a turn of the agent that does not end: in the first real exploit batch one turn ran
+  for the whole hour of its attempt, thinking for 20 minutes at a stretch, and wrote nothing,
+  and a retry ran a second hour from scratch. A turn now gets at most `turn` seconds (30);
+  when it is cut, what is in `exploit/` is run and the next turn goes on in the same
+  session. A try that runs out of time is not tried again, and the first prompt says how
+  long the attempt is.
 - Leave a branch alone when a named CVE was never affected by it: `lpexpert exploit --cve`
   stopped on the first such branch, and the branches after it, which had attempts to make,
   were never reached. What a run will do is settled before the first device boots.
