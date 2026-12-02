@@ -33,7 +33,7 @@ from lpexpert.store import (
     Triage,
     VerdictRecord,
 )
-from repos import ack_like, commit, run as git_run
+from repos import ack_like, commit, release_lists, run as git_run
 
 NOWHERE = "0" * 40
 LATER = Fix("6.9", "d" * 40, "6.9.1", "e" * 40)
@@ -108,7 +108,11 @@ class HistoryCase(unittest.TestCase):
         self.source = self.root / "upstream"
         self.hashes = ack_like(self.source)
         self.store = Store(self.root / "lpexpert.db")
-        settings = KernelSettings(url=str(self.source), branches=("b1", "b2"))
+        settings = KernelSettings(
+            url=str(self.source),
+            releases=release_lists(self.root / "lists", self.source, "b1", "b2"),
+            branches=("b1", "b2"),
+        )
         self.trees = KernelTrees(self.root / "ack", settings, self.store)
         self.trees.update()
 

@@ -4,14 +4,19 @@ Implementation details that `arch.md` does not cover. Newest section first.
 
 ## Release history
 
-Plan of 2026-12-02, written before the code; the measured numbers follow once it runs.
+Planned on 2026-12-02, before the code; the bullets say what is in place, and the numbers
+follow once it runs.
 
-- **`lpexpert.gki`.** The release list of a kernel series is
+- **GKI release lists.** The release list of a kernel series is
   `https://source.android.com/static/docs/core/architecture/kernel/gki-<series>-release-builds.json`
   (`android16-6_12`), a document that names each branch with its releases: the tag, the
-  date, the commit, and the number of the build that made the kernel. `lpexpert update`
-  reads the list of every configured branch into the table `release` and fails when a tag
-  of the list resolves to another commit in the clone than the list says.
+  date, the commit, and the number of the build that made the kernel. The series is the
+  branch name without its year and month. `lpexpert update` reads the list of every
+  configured branch into the table `release` and fails when a tag of the list is not at the
+  commit the list names in the clone; the fetch comes first, so a release published since
+  the last run is found. A branch the list names without releases has none. The site served
+  the list as JSON and, hours later, as the page that shows the JSON in a code block, so
+  `lpexpert.gki.read` takes both.
 - **Where a commit lands.** `Branch` walks the releases of its branch from the newest to
   the oldest and keeps the set of commits of each: the commits between two releases are a
   short range, so each step is one `git rev-list` over that range. A commit that leaves the
@@ -33,7 +38,7 @@ Plan of 2026-12-02, written before the code; the measured numbers follow once it
 | Command | What it does |
 | --- | --- |
 | `lpexpert` | Update, then analyze. |
-| `lpexpert update` | Mirror the list, fetch the clone, reset the worktrees, index new commits. |
+| `lpexpert update` | Mirror the list, fetch the clone, read the release lists, reset the worktrees, index new commits. |
 | `lpexpert analyze` | Analyze what is open on each branch: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
 | `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |

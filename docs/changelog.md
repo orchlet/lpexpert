@@ -7,6 +7,10 @@ Newest first.
 - Plan the rest before building it: judge whether a branch was ever affected and name its
   last affected release, run the exploit against the official image of that release in
   QEMU, and take the Android image from public prebuilt parts instead of building it.
+- Read Google's GKI release lists on `update` and keep the releases of each configured branch
+  in the database; stop when a listed tag is not in the clone at the commit the list names.
+  The site served the list as JSON in the morning and as the page that shows it an hour
+  later, so both shapes are read.
 
 ## 2026-12-01
 

@@ -46,6 +46,12 @@
   it: the same prompt thought for nine minutes at `xhigh` and three at `medium`, and reached
   a shallower conclusion. Measure a prompt at the effort that will be in force, and name the
   effort with every cost figure.
+- SQL in a string is unchecked until it runs: a column named `commit` made every statement
+  on its table fail, and neither the type checker nor the linter saw it. The test that
+  opens the store did.
+- A site can change the shape of what it serves within hours: the GKI release list came as
+  JSON in the morning and wrapped in its page later, with the same URL and status. Find the
+  data by what marks it, and keep a sample of each shape in a test.
 - Two definitions that both fit make a rating wander between runs. "Reachable by privileged
   code only" sat under none while "only with access an app lacks" sat under low, so one CVE
   came out either way; separate ratings by one question at a time.

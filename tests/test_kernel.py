@@ -1,11 +1,12 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from lpexpert.git import git
 from lpexpert.kernel import KernelSettings, KernelTrees
-from lpexpert.store import Store
-from repos import ELSEWHERE, ack_like, commit, run
+from lpexpert.store import Release, Store
+from repos import ELSEWHERE, ack_like, commit, release_lists, run
 
 
 class KernelCase(unittest.TestCase):
@@ -16,7 +17,11 @@ class KernelCase(unittest.TestCase):
         self.source = self.root / "upstream"
         self.hashes = ack_like(self.source)
         self.store = Store(self.root / "lpexpert.db")
-        settings = KernelSettings(url=str(self.source), branches=("b1", "b2"))
+        settings = KernelSettings(
+            url=str(self.source),
+            releases=release_lists(self.root / "lists", self.source, "b1", "b2"),
+            branches=("b1", "b2"),
+        )
         self.trees = KernelTrees(self.root / "ack", settings, self.store)
 
     def tip(self, branch: str) -> str:
@@ -30,12 +35,40 @@ class KernelTreesTests(KernelCase):
         self.assertEqual(
             git("branch", "--format=%(refname:short)", repo=clone).split(), ["b1", "b2"]
         )
-        self.assertEqual(git("tag", repo=clone).split(), ["b1_r1"])
+        self.assertEqual(git("tag", repo=clone).split(), ["b1_r1", "b1_r2", "b2_r1", "b2_r2"])
         for branch in ("b1", "b2"):
             head = git("rev-parse", "HEAD", repo=self.trees.worktree(branch)).strip()
             self.assertEqual(head, self.tip(branch))
         self.assertEqual(self.trees.version("b1"), "6.1.5")
         self.assertEqual(self.trees.version("b2"), "6.2")
+
+    def test_update_keeps_the_published_releases_of_each_branch_oldest_first(self):
+        self.trees.update()
+        fix, backport = self.hashes["fix"], self.hashes["backport"]
+        citer = run(self.source, "rev-parse", "b2~1").strip()
+        self.assertEqual(
+            self.store.releases("b1"),
+            [
+                Release("b1_r1", "2026-11-01", self.hashes["root"], 16001),
+                Release("b1_r2", "2026-11-02", fix, 16002),
+            ],
+        )
+        self.assertEqual(
+            self.store.releases("b2"),
+            [
+                Release("b2_r1", "2026-11-01", citer, 16001),
+                Release("b2_r2", "2026-11-02", backport, 16002),
+            ],
+        )
+        self.assertEqual(self.store.releases("elsewhere"), [])
+
+    def test_update_refuses_a_release_that_is_not_in_the_clone_where_the_list_has_it(self):
+        path = self.root / "lists" / "gki-b1-release-builds.json"
+        listed = json.loads(path.read_text())
+        listed["branches"][0]["releases"][1]["sha1"] = "0" * 40
+        path.write_text(json.dumps(listed))
+        with self.assertRaisesRegex(RuntimeError, "b1_r2 at 0{40}.*at " + self.hashes["fix"]):
+            self.trees.update()
 
     def test_update_advances_the_worktrees_and_undoes_what_was_done_in_them(self):
         self.trees.update()
@@ -51,6 +84,7 @@ class KernelTreesTests(KernelCase):
 
     def test_a_branch_added_to_the_settings_gets_a_worktree(self):
         run(self.source, "branch", "b3", "b1_r1")
+        release_lists(self.root / "lists", self.source, "b3")
         self.trees.update()
         self.trees.settings = self.trees.settings.model_copy(update={"branches": ("b1", "b3")})
         self.trees.update()

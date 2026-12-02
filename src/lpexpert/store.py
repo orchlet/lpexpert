@@ -1,4 +1,5 @@
-"""The SQLite database: CVE records, verdicts, LPE assessments, and what the ACK history holds."""
+"""The SQLite database: CVE records, GKI releases, verdicts, LPE assessments, and what the ACK
+history holds."""
 
 import json
 import sqlite3
@@ -83,6 +84,16 @@ class VerdictRecord:
 
 
 @dataclass(frozen=True)
+class Release:
+    """A GKI release: what Google built from a release tag of a branch."""
+
+    tag: str
+    date: str
+    commit: str
+    build: int
+
+
+@dataclass(frozen=True)
 class LpeRecord:
     cve_id: str
     branch: str
@@ -140,6 +151,13 @@ CREATE TABLE IF NOT EXISTS lpe (
     session_id TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (cve_id, branch)
+);
+CREATE TABLE IF NOT EXISTS release (
+    branch TEXT NOT NULL,
+    tag TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    build INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS backport (
     upstream TEXT NOT NULL,
@@ -223,7 +241,12 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
+
+
+def number(tag: str) -> int:
+    """The N of a release tag, ``<branch>_rN``."""
+    return int(tag.rpartition("_r")[2])
 
 
 class Store:
@@ -428,6 +451,27 @@ class Store:
             (cast(str, upstream), cast(str, carrier), bool(backport))
             for upstream, carrier, backport in rows
         ]
+
+    def releases(self, branch: str) -> list[Release]:
+        """The releases of ``branch``, oldest first."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT tag, date, revision, build FROM release WHERE branch = ?", (branch,)
+            ).fetchall()
+        found = [
+            Release(cast(str, tag), cast(str, date), cast(str, commit), int(build))
+            for tag, date, commit, build in rows
+        ]
+        return sorted(found, key=lambda release: number(release.tag))
+
+    def save_releases(self, branch: str, releases: Sequence[Release]) -> None:
+        """Replace the releases of ``branch``."""
+        with self._connect() as db:
+            db.execute("DELETE FROM release WHERE branch = ?", (branch,))
+            db.executemany(
+                "INSERT INTO release (branch, tag, date, revision, build) VALUES (?, ?, ?, ?, ?)",
+                [(branch, *asdict(release).values()) for release in releases],
+            )
 
     def attention(self, branches: Sequence[str]) -> list[ReportRow]:
         """The CVEs on ``branches`` that need a look, affected or uncertain, newest first."""

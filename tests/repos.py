@@ -1,8 +1,12 @@
 """Small git repositories for tests."""
 
+import json
+import re
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
+
+from lpexpert.store import number
 
 IDENTITY = ("-c", "user.name=tests", "-c", "user.email=tests@example.invalid")
 
@@ -45,8 +49,9 @@ GKI_CONFIG = "arch/arm64/configs/gki_defconfig"
 
 
 def ack_like(path: Path, branch: str = "b1") -> dict[str, str]:
-    """A remote in the shape of ACK: a shared history, a branch that fixed a bug, and one
-    that backported the fix under its own hash and changed the configuration."""
+    """A remote in the shape of ACK: a shared history, a branch that fixed a bug between two
+    releases, and one that took the fix as a backport under its own hash, changed the
+    configuration, and has two releases of its own."""
     source = repository(path, branch)
     (source / ".gitignore").write_text("*.o\n")
     (source / "Makefile").write_text(MAKEFILE.format(major=6, minor=1, level=5))
@@ -63,10 +68,40 @@ def ack_like(path: Path, branch: str = "b1") -> dict[str, str]:
     (source / "Makefile").write_text(MAKEFILE.format(major=6, minor=2, level=""))
     (source / "b2-only.c").write_text("int more(void) { return 2; }\n")
     (source / GKI_CONFIG).write_text("CONFIG_A=y\n")
-    commit(source, f'BACKPORT: net: prepare the fix\n\nFixes: {followup[:12]} ("net: fix")\n')
+    citer = commit(
+        source, f'BACKPORT: net: prepare the fix\n\nFixes: {followup[:12]} ("net: fix")\n'
+    )
+    run(source, "tag", "b2_r1", citer)
     run(source, "cherry-pick", "-x", fix)
     backport = run(source, "rev-parse", "HEAD").strip()
+    run(source, "tag", "b2_r2", backport)
     run(source, "checkout", "-q", branch)
     run(source, "branch", "elsewhere", "b1_r1")
     run(source, "tag", "elsewhere_r1")
+    run(source, "tag", "b1_r2", fix)
     return {"root": root, "fix": fix, "followup": followup, "backport": backport}
+
+
+def release_lists(directory: Path, source: Path, *branches: str) -> str:
+    """Release lists in the published shape for the tagged releases of ``branches`` in
+    ``source``. Returns the URL template that finds them."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for branch in branches:
+        tagged = run(source, "tag", "-l", f"{branch}_r*").split()
+        tags = sorted((t for t in tagged if re.fullmatch(rf"{branch}_r\d+", t)), key=number)
+        releases = [
+            {
+                "tag": tag,
+                "date": f"2026-11-{index:02d}",
+                "sha1": run(source, "rev-parse", f"{tag}^{{commit}}").strip(),
+                "kernel_bid": str(16000 + index),
+            }
+            for index, tag in enumerate(tags, start=1)
+        ]
+        document = {
+            "name": branch,
+            "branches": [{"name": branch, "kernel_version": "6.1.5", "releases": releases}],
+        }
+        name = f"gki-{branch}-release-builds.json"
+        (directory / name).write_text(json.dumps(document, indent=2))
+    return f"file://{directory}/gki-{{series}}-release-builds.json"

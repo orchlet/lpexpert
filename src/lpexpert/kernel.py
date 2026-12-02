@@ -2,14 +2,15 @@
 
 import logging
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from os import PathLike
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from . import gki
 from .git import git, git_bytes, run_git
-from .store import Store
+from .store import Release, Store
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,7 @@ class KernelSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     url: str = "https://android.googlesource.com/kernel/common"
+    releases: str = gki.LIST
     branches: tuple[str, ...] = (
         "android16-6.12-2025-09",
         "android16-6.12-2025-12",
@@ -195,13 +197,19 @@ class KernelTrees:
         return Branch(self, name)
 
     def update(self) -> None:
-        """Fetch the configured branches, reset their worktrees to the tips, index new commits."""
+        """Fetch the configured branches, read their release lists, reset their worktrees to the
+        tips, index new commits."""
         self._fetch()
         git(
             "commit-graph", "write", "--no-progress", "--split", "--reachable", repo=self.repository
         )
         git("worktree", "prune", repo=self.repository)
+        lists: dict[str, Mapping[str, list[Release]]] = {}
         for branch in self.settings.branches:
+            url = gki.list_of(branch, self.settings.releases)
+            if url not in lists:
+                lists[url] = gki.fetch(url)
+            self._releases(branch, lists[url].get(branch, []))
             path = self.worktree(branch)
             if path.is_dir():
                 git("checkout", "--quiet", "--force", "--detach", branch, repo=path)
@@ -218,6 +226,34 @@ class KernelTrees:
                 )
             self._index(branch)
             logger.info("ACK %s: Linux %s", branch, self.version(branch))
+
+    def _releases(self, branch: str, releases: Sequence[Release]) -> None:
+        """Check the published releases of ``branch`` against the clone and keep them.
+
+        A release is what its tag points to. A tag that is elsewhere in the clone, or that the
+        clone lacks, means the two disagree about what was shipped.
+        """
+        for release in releases:
+            found = run_git(
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                f"refs/tags/{release.tag}^{{commit}}",
+                repo=self.repository,
+            )
+            at = found.stdout.decode().strip()
+            if found.returncode != 0 or at != release.commit:
+                raise RuntimeError(
+                    f"the release list has {release.tag} at {release.commit}, "
+                    f"but the clone has it at {at or 'nothing'}"
+                )
+        self.store.save_releases(branch, releases)
+        logger.info(
+            "ACK %s: %d releases, the newest %s",
+            branch,
+            len(releases),
+            releases[-1].tag if releases else "none",
+        )
 
     def _fetch(self) -> None:
         if (self.repository / "HEAD").is_file():
