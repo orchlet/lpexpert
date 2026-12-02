@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Keep what an exploit printed before it died: its stdout is a pipe and C libraries buffer
+  it, so lpexpert links a line-buffered stdout into every exploit; and keep no more than 64
+  KiB of it.
 - Run Android on a GKI release in QEMU and judge an exploit as a device, with `lpexpert
   exploit`: the official image of the last affected release boots from cold once (5 minutes),
   is checked that its two secrets hold, and is saved as a snapshot that every run starts from

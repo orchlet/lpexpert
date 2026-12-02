@@ -2,6 +2,7 @@
 as its native library, so that the exploit runs as an app."""
 
 import hashlib
+import shutil
 import subprocess
 import zipfile
 from os import PathLike
@@ -57,6 +58,9 @@ import java.io.InputStream;
 /** Starts the exploit that ships as this app's native library and keeps what it prints. */
 public final class Main extends Activity {
     private static final String TAG = "LPEX";
+    // How much of what the exploit prints is kept: one that prints without end must not
+    // swamp the report.
+    private static final int KEPT = 64 * 1024;
 
     @Override
     public void onCreate(Bundle state) {
@@ -68,6 +72,7 @@ public final class Main extends Activity {
         File library = new File(getApplicationInfo().nativeLibraryDir, "LIBRARY");
         File output = new File(getFilesDir(), "output.txt");
         int status = -1;
+        long printed = 0;
         try {
             Process process = new ProcessBuilder(library.getPath()).redirectErrorStream(true).start();
             try (InputStream in = process.getInputStream();
@@ -75,7 +80,11 @@ public final class Main extends Activity {
                 byte[] buffer = new byte[4096];
                 int read;
                 while ((read = in.read(buffer)) > 0) {
-                    out.write(buffer, 0, read);
+                    out.write(buffer, 0, (int) Math.max(0, Math.min(read, KEPT - printed)));
+                    printed += read;
+                }
+                if (printed > KEPT) {
+                    out.write(("\\n((" + printed + " bytes in all; the first " + KEPT + " are kept))\\n").getBytes());
                 }
             }
             status = process.waitFor();
@@ -138,6 +147,8 @@ class Runner:
         manifest.write_text(MANIFEST)
         classes = self.home / "classes"
         dex = self.home / "dex"
+        shutil.rmtree(classes, ignore_errors=True)
+        shutil.rmtree(dex, ignore_errors=True)
         dex.mkdir()
         _run("javac", "--release", "11", "-classpath", self._android, "-d", classes, source)
         _run(

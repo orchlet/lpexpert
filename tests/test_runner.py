@@ -39,6 +39,8 @@ class RunnerTests(unittest.TestCase):
         self.assertIn('android:extractNativeLibs="true"', MANIFEST)
         self.assertIn(f'nativeLibraryDir, "{LIBRARY}"', APP)
         self.assertIn('new File(getFilesDir(), "output.txt")', APP)
+        # A line of Java ends with the note that the exploit's output was cut off.
+        self.assertIn('are kept))\\n").getBytes());', APP)
         self.assertEqual(OUTPUT, f"/data/user/0/{PACKAGE}/files/output.txt")
 
 

@@ -18,6 +18,16 @@ INSIDE = ("android-ndk-r30", "toolchains", "llvm", "prebuilt", "linux-x86_64")
 # The Android API level the exploit is built for, that of the runner app.
 API = 34
 FLAGS = ("-static", "-O2", "-pipe", "-Wall", "-pthread")
+# Linked into every exploit behind its own files. The exploit's stdout is a pipe, which makes
+# it buffered, so one that dies would take what it printed with it. Line by line it does not.
+START = """#include <stdio.h>
+
+static char buffer[BUFSIZ];
+
+__attribute__((constructor)) static void line_by_line(void) {
+    setvbuf(stdout, buffer, _IOLBF, sizeof buffer);
+}
+"""
 
 
 class Toolchain:
@@ -50,10 +60,13 @@ class Toolchain:
         unpacking.rmdir()
 
     def compile(self, sources: Sequence[Path], output: Path) -> str | None:
-        """Link ``sources`` into ``output``; the compiler's messages when that fails."""
+        """Link ``sources`` into ``output``, then ``START`` behind them; the compiler's
+        messages when that fails."""
         self.prepare()
+        start = self._home / "start.c"
+        start.write_text(START)
         built = subprocess.run(
-            [str(self.clang), *FLAGS, "-o", str(output), *map(str, sources)],
+            [str(self.clang), *FLAGS, "-o", str(output), *map(str, sources), str(start)],
             capture_output=True,
             text=True,
             stdin=subprocess.DEVNULL,

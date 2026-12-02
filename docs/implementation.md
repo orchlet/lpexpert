@@ -103,10 +103,15 @@ image on the kernel of a GKI release, in QEMU.
 - **Runner APK.** An app with no permissions whose only code starts the exploit, shipped as
   the app's native library, so that it runs as an app process: the `untrusted_app` SELinux
   domain, the app's groups, and its seccomp filter, under which a system call glibc makes at
-  its start (`rseq`) ends the process with exit status 159. The APK is built from a template for every attempt: the binary in,
+  its start (`rseq`) ends the process with exit status 159. The app keeps what the exploit
+  prints to stdout and stderr in a file: the first 64 KiB, and then a line saying how many
+  bytes there were in all. The APK is built from a template for every attempt: the binary in,
   `zipalign`, `apksigner` with a generated key; 0.4 seconds.
-
-
+- **What an exploit prints survives it.** The exploit's stdout is a pipe, which C libraries
+  buffer, so an exploit that dies would take what it printed with it. lpexpert links one C
+  file of its own behind the exploit's (`lpexpert.toolchain.START`), which makes stdout
+  line-buffered. On the device, an exploit that prints a line and kills itself leaves the
+  line in the report.
 - **Oracle.** Before every run the device holds two secrets, new each time, and lpexpert looks
   for them in what the exploit printed; nothing else counts.
   - `ROOT`: a file in the app's own directory, owned by root with mode 600 and labelled as the

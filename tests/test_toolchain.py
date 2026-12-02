@@ -1,5 +1,7 @@
 import hashlib
 import json
+import signal
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -47,17 +49,43 @@ class ToolchainTests(unittest.TestCase):
     def compile(self, sources: Sequence[Path]) -> str | None:
         return Toolchain(self.home).compile(sources, self.root / "exploit")
 
+    @property
+    def start(self) -> Path:
+        """The C file of lpexpert's that is linked in behind the exploit's."""
+        return self.home / "start.c"
+
     def test_the_exploit_is_linked_into_one_static_executable(self):
         self.clang("out = sys.argv[sys.argv.index('-o') + 1]\nopen(out, 'w').write('elf')")
         sources = [self.root / "a.c", self.root / "b.c"]
         self.assertIsNone(self.compile(sources))
         argv = json.loads((self.root / "argv.json").read_text())
-        self.assertEqual(argv, [*FLAGS, "-o", str(self.root / "exploit"), *map(str, sources)])
+        self.assertEqual(
+            argv,
+            [*FLAGS, "-o", str(self.root / "exploit"), *map(str, sources), str(self.start)],
+        )
         self.assertEqual((self.root / "exploit").read_text(), "elf")
         self.assertEqual(
             Toolchain(self.home).command,
             f"aarch64-linux-android{API}-clang {' '.join(FLAGS)}",
         )
+
+    def test_what_an_exploit_printed_before_it_died_is_still_in_its_output(self):
+        self.start.write_text(toolchain.START)
+        source = self.root / "exploit.c"
+        source.write_text(
+            "#include <signal.h>\n#include <stdio.h>\n"
+            'int main(void) { printf("got there\\n"); raise(SIGKILL); }\n'
+        )
+        built = subprocess.run(
+            ["cc", "-O2", "-o", str(self.root / "dying"), str(source), str(self.start)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(built.returncode, 0, built.stderr)
+        dying = subprocess.run(
+            [self.root / "dying"], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        self.assertEqual((dying.returncode, dying.stdout), (-signal.SIGKILL, b"got there\n"))
 
     def test_the_compilers_messages_come_back_when_the_link_fails(self):
         self.clang("print('a.c:3:1: error: expected ;')\nsys.exit(1)")
