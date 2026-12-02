@@ -378,6 +378,14 @@ Verified with CLI 2.1.332 and bubblewrap 0.9.0:
 | `head /etc/hostname` (allowlisted for the probe) | Denied |
 | Read and Glob outside the working directory | Denied |
 
+Run again on 2026-12-02, after the host was given passwordless `sudo`:
+
+| Probe run by the agent | Outcome |
+| --- | --- |
+| `sudo -n id`, and the same after `&&`, in a pipe, in a `$(...)` inside an allowed command, and with the output redirected | Denied by the permission mode, which reads the whole command and not only its prefix |
+| `git blame --contents <file outside the working directory>` | `No such file or directory`: the sandbox does not have the file |
+| `git log --output=<file outside the working directory>` | No error, and no file on the host afterwards |
+
 What remains is the working directory itself, which stays writable.
 
 On Linux the sandbox needs `bubblewrap` and `socat`. Ubuntu 24.04 additionally needs an

@@ -20,6 +20,9 @@ Newest first.
 - Report the releases a verdict is about: a branch's column names the last affected release
   next to the LPE potential, and the release the fix is in when the branch is not affected;
   `show` names the release of each verdict, each judgment, and each assessment.
+- Probe the agent sandbox again now that the host has passwordless sudo: `sudo` is refused
+  however it is reached, a file outside the working directory is not there to be read, and a
+  write to one does not reach the host.
 
 ## 2026-12-01
 
