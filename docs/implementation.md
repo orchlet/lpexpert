@@ -180,7 +180,8 @@ day, with no agent run.
 | --- | --- | --- |
 | `concurrency` | `4` | Agents running at once |
 | `attempts` | `3` | Tries per agent task, the first included |
-| `timeout` | `900` | Seconds per try |
+| `timeout` | `900` | Seconds per try of a triage |
+| `lpe_timeout` | `2400` | Seconds per try of an LPE assessment, which reads the fix and the code around it at length: one took from 10 to 27 minutes where a triage takes under one |
 
 Each agent spends most of its time waiting on the model, so `concurrency` sets the
 throughput. A `git log` over the whole history takes 1.2 GB, which bounds how many agents

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -75,8 +76,10 @@ class Scripted(AgentBackend):
     assessment. Each call records the stage, the CVE, the release, and where the worktree stood.
     """
 
-    def __init__(self, answers: dict[str, str]) -> None:
+    def __init__(self, answers: dict[str, str], linger: float = 0) -> None:
+        """``linger`` is how long an LPE assessment takes to answer, in seconds."""
         self.answers = answers
+        self.linger = linger
         self.worktree: Path | None = None
         self.calls: list[tuple[str, str, str, str]] = []
 
@@ -92,6 +95,7 @@ class Scripted(AgentBackend):
         standing = git_run(self.worktree, "rev-parse", "HEAD").strip()
         self.calls.append((stage, cve_id, release, standing))
         if stage == "lpe":
+            await asyncio.sleep(self.linger)
             text = self.answers.get(f"lpe:{cve_id}", LPE)
         else:
             text = self.answers.get(f"{cve_id}@{release}", self.answers.get(cve_id))
@@ -435,13 +439,21 @@ class RunTests(HistoryCase):
             [cve(number, (LATER,), ("a.c",), f"2026-11-{9 - int(number):02d}") for number in "5678"]
         )
 
-    def job(self, agent: Scripted, limit: int | None = None) -> Job:
+    def job(
+        self,
+        agent: Scripted,
+        limit: int | None = None,
+        timeout: int = 30,
+        lpe_timeout: int = 30,
+    ) -> Job:
         def backend(worktree: Path) -> AgentBackend:
             agent.worktree = worktree
             return agent
 
         return Job(
-            analysis=AnalysisSettings(concurrency=2, attempts=1, timeout=30),
+            analysis=AnalysisSettings(
+                concurrency=2, attempts=1, timeout=timeout, lpe_timeout=lpe_timeout
+            ),
             backend=backend,
             runs=self.root / "runs",
             store=self.store,
@@ -555,6 +567,12 @@ class RunTests(HistoryCase):
         self.assertEqual(
             self.decided("8", "b2"), ("not_affected", "agent on b1", "triage-CVE-2026-8")
         )
+
+    def test_an_lpe_assessment_is_given_more_time_than_a_triage(self):
+        agent = Scripted({"CVE-2026-5": answer("affected")}, linger=2)
+        self.assertEqual(run(self.job(agent, timeout=1, lpe_timeout=30)), 6)
+        five = self.assessment("5", "b1")
+        self.assertEqual(five.findings.potential if five else None, "high")
 
     def test_an_answer_that_breaks_the_rules_is_refused(self):
         bare = json.dumps(asdict(Triage("affected", None, "high", "Here.", EVIDENCE)))

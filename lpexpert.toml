@@ -44,14 +44,10 @@ transcripts = false
 extra_args = []
 
 [analysis]
-# How many agents run at once, how many attempts each gets, and the seconds allowed per attempt.
+# How many agents run at once, how many attempts each gets, and the seconds allowed per
+# attempt: `timeout` to judge whether a branch is affected, `lpe_timeout` to assess what an
+# LPE would take, which reads the fix and the code around it at length.
 concurrency = 4
 attempts = 3
 timeout = 900
-
-[exploit]
-# How many attempts the agent gets and the seconds allowed per attempt; an LPE potential
-# in the list is what makes a CVE wait for an exploit.
-attempts = 2
-timeout = 7200
-potentials = ["high", "medium"]
+lpe_timeout = 2400

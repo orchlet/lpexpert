@@ -50,6 +50,9 @@ class AnalysisSettings(BaseModel):
     concurrency: int = Field(default=4, ge=1)
     attempts: int = Field(default=3, ge=1)
     timeout: int = Field(default=900, ge=1)
+    # An assessment of the LPE potential reads the fix and the code around it at length:
+    # it took from 10 to 27 minutes where a triage takes under one.
+    lpe_timeout: int = Field(default=2400, ge=1)
 
 
 class Answer(OutputCodec[dict[str, Any]]):
@@ -121,6 +124,7 @@ class Plan:
     backend: AgentBackend
     attempts: int
     timeout: int
+    lpe_timeout: int
     tally: Tally = field(default_factory=Tally)
 
 
@@ -869,7 +873,9 @@ async def assess(ctx: FlowContext, pair: tuple[Work, Plan]) -> Triage:
             )
     if verdict.status == AFFECTED:
         assessment = ctx.submit(
-            lpe.options(backend=plan.backend, retry=retry, timeout=plan.timeout), work, verdict
+            lpe.options(backend=plan.backend, retry=retry, timeout=plan.lpe_timeout),
+            work,
+            verdict,
         )
         findings = await assessment
         details = assessment.details
@@ -962,6 +968,7 @@ async def analyze_branches(ctx: FlowContext, job: Job) -> int:
             job.backend(job.trees.worktree(name)),
             settings.attempts,
             settings.timeout,
+            settings.lpe_timeout,
         )
         failed += await ctx.subflow(assess_branch, job, plan)
     return failed
