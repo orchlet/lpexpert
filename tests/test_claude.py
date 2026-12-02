@@ -13,7 +13,14 @@ from orchlet.errors import BackendError, ConfigurationError
 from orchlet.models import AgentRequest
 from orchlet.runners import CancellationToken
 
-from lpexpert.claude import SANDBOX, ClaudeBackend, ClaudeSettings, searching, writing
+from lpexpert.claude import (
+    SANDBOX,
+    ClaudeBackend,
+    ClaudeSettings,
+    searching,
+    without_shell,
+    writing,
+)
 
 HEALTHY = json.dumps({"enabled": True, "unavailableReason": None})
 
@@ -143,6 +150,14 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(allowed.count("WebSearch"), 1)
         self.assertEqual(allowed.count("WebFetch"), 1)
         self.assertIn("Bash(git log:*)", allowed)
+
+    def test_an_agent_without_a_shell_has_no_tool_and_no_rule_for_one(self):
+        settings = without_shell(writing(ClaudeSettings(), self.root / "notes"))
+        command = ClaudeBackend(settings, executable=self.executable).command("s", resume=False)
+        self.assertEqual(option(command, "--tools"), "Read,Grep,Glob,Write,Edit")
+        allowed = command[command.index("--allowedTools") + 1 :]
+        self.assertFalse(any(rule.startswith("Bash(") for rule in allowed), allowed)
+        self.assertTrue(any(rule.startswith("Edit(") for rule in allowed), allowed)
 
     def test_the_sandbox_is_confirmed_before_any_turn(self):
         ClaudeBackend(executable=self.executable)

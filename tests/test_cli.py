@@ -240,14 +240,21 @@ class CliTests(unittest.TestCase):
         config = load_config(self.config)
         worktree = self.root
         # Before the first turn the backend asks the CLI whether the sandbox is effective.
+        built = cli.backend(config)
+        notes = worktree / "notes"
         with patch("lpexpert.claude.ClaudeBackend._require_sandbox"):
-            analysis = cli.backend(config)(worktree).settings
-            exploit = cli.backend(config, web=True)(worktree, worktree / "notes").settings
+            analysis = built(worktree).settings
+            writer = built(worktree, worktree / "exploit", notes, web=True).settings
+            reviewer = built(worktree, notes, shell=False, web=True).settings
         self.assertEqual(analysis.tools, ("Read", "Grep", "Glob", "Bash"))
         self.assertEqual(
-            exploit.tools,
-            ("Read", "Grep", "Glob", "Bash", "Write", "Edit", "WebSearch", "WebFetch"),
+            writer.tools, ("Read", "Grep", "Glob", "Bash", "Write", "Edit", "WebSearch", "WebFetch")
         )
+        self.assertEqual(
+            reviewer.tools, ("Read", "Grep", "Glob", "Write", "Edit", "WebSearch", "WebFetch")
+        )
+        self.assertFalse(any(rule.startswith("Bash(") for rule in reviewer.allowed_tools))
+        self.assertTrue(any(rule.startswith("Bash(") for rule in writer.allowed_tools))
 
     def test_show_prints_each_verdict_with_its_grounds_and_assessment(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)

@@ -6,6 +6,10 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Give the evaluator and the reflection no shell: the sandbox of the CLI lets a few commands
+  through without a rule, a shell redirect among them, so a reviewer with a shell could have
+  written where its rules let no file tool write, the exploit included. They read with the
+  file tools and write under `notes/` only.
 - Let the agents of the exploit stage search the web: they get the CLI's `WebSearch` and
   `WebFetch` with the rule that lets them through, since a person would read about the bug
   and its subsystem before writing an exploit. The prompts forbid copying an exploit someone

@@ -82,6 +82,21 @@ def searching(settings: ClaudeSettings) -> ClaudeSettings:
     )
 
 
+def without_shell(settings: ClaudeSettings) -> ClaudeSettings:
+    """The settings of an agent that has no shell: it reads with the file tools and writes
+    only where its rules say. The sandbox lets a few commands through without a rule, among
+    them a shell redirect, so with a shell an agent could write where its rules do not let
+    the file tools write."""
+    return settings.model_copy(
+        update={
+            "tools": tuple(tool for tool in settings.tools if tool != "Bash"),
+            "allowed_tools": tuple(
+                rule for rule in settings.allowed_tools if not rule.startswith("Bash(")
+            ),
+        }
+    )
+
+
 def writing(settings: ClaudeSettings, *directories: Path) -> ClaudeSettings:
     """The settings of an agent that also edits files, but only under ``directories``.
 

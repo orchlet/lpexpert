@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import analysis, exploit, lore, qemu
-from .claude import ClaudeBackend, searching, writing
+from .claude import ClaudeBackend, searching, without_shell, writing
 from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
@@ -46,12 +46,17 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
     trees.update()
 
 
-def backend(config: Config, web: bool = False) -> Callable[..., ClaudeBackend]:
+def backend(config: Config) -> Callable[..., ClaudeBackend]:
     """The agent backend for a worktree; given directories in it, one that may also write
-    there, and with ``web`` one that may also search it."""
+    there; without ``shell`` one without the read-only git commands; with ``web`` one that may
+    also search it."""
 
-    def built(worktree: Path, *directories: Path) -> ClaudeBackend:
+    def built(
+        worktree: Path, *directories: Path, shell: bool = True, web: bool = False
+    ) -> ClaudeBackend:
         settings = config.claude
+        if not shell:
+            settings = without_shell(settings)
         if directories:
             settings = writing(settings, *directories)
         if web:
@@ -348,7 +353,7 @@ def try_exploits(
     toolchain = Toolchain(config.data_dir / "toolchain")
     job = exploit.Job(
         settings=config.exploit,
-        backend=backend(config, web=True),
+        backend=backend(config),
         devices=qemu.devices(config.device, config.data_dir / "android", runner, toolchain),
         package=lambda binary: runner.package(binary, binary.with_name("exploit.apk")),
         toolchain=toolchain,
