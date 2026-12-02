@@ -125,3 +125,6 @@
   an agent that noted something about one CVE would have handed it to the agents of every
   other. That a flag (`--bare`) turns it off was read as if it were in force. Put a marker
   into everything a backend may load, and ask a fresh agent for it.
+- An option that narrows must not fail where it does not apply. `--cve` stopped with an
+  assertion on the first branch the CVE had never been affected by, and the branches after
+  it were never reached. Settle everything a run will do before it starts any of it.

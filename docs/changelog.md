@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-02
 
+- Leave a branch alone when a named CVE was never affected by it: `lpexpert exploit --cve`
+  stopped on the first such branch, and the branches after it, which had attempts to make,
+  were never reached. What a run will do is settled before the first device boots.
 - Turn off the memory the CLI keeps for its agents: one directory for every worktree of the
   kernel repository, so what an agent of one branch noted would have reached the agents of
   every branch after it, those that judge the LPE potential included.

@@ -151,11 +151,13 @@ image on the kernel of a GKI release, in QEMU.
   is left. After a run, a turn that says less than ten minutes are left asks for the last
   word. An agent that fails before its first run leaves no record and is counted, as in the
   analysis; one that fails after a run gets a record with what the runs proved.
-- **Attempts.** The CVEs that wait are grouped by release and the attempts of a release run
-  one after another, because they share the worktree and the device. Each attempt leaves the
-  worktree as it found it and keeps the exploit's files under
-  `<data_dir>/exploits/<CVE>/<branch>/`. A branch with no Android image is left alone: nothing
-  is tried and nothing fails.
+- **Attempts.** What every branch will do is settled before the first device boots: a CVE
+  named with `--cve` is taken on each branch it was ever affected on, whatever its LPE
+  potential, and the run stops at once when it lacks a verdict or an LPE assessment on one of
+  them. The CVEs that wait are grouped by release and the attempts of a release run one after
+  another, because they share the worktree and the device. Each attempt leaves the worktree
+  as it found it and keeps the exploit's files under `<data_dir>/exploits/<CVE>/<branch>/`. A
+  branch with no Android image is left alone: nothing is tried and nothing fails.
 - **Results.** An `exploit` table holds, by CVE and branch, the release the exploit was tried
   on, the most a run proved (`root`, `escaped`, or `none`), how many runs it took, where the
   source is, and the agent's summary. `report` shows the outcome next to the LPE potential
@@ -217,7 +219,7 @@ day, with no agent run.
 | `lpexpert analyze` | Judge each branch release by release: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
 | `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
 | `lpexpert exploit` | For every CVE that is affected on a branch and whose LPE potential asks for one, have an agent write an exploit on the last affected release and try it on a device; at most `--limit` per branch. |
-| `lpexpert exploit --cve ID` | The same for the named CVEs only. |
+| `lpexpert exploit --cve ID` | The same for the named CVEs only, whatever their potential, on every branch they were affected on. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |
 | `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
 
