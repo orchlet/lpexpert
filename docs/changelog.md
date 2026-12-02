@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-02
 
+- Try an exploit for every CVE whose LPE potential asks for one, on the last affected
+  release: an agent writes it and asks for a run at the end of a turn, and lpexpert alone
+  compiles it, runs it on a device, decides what it proved from two secrets the device holds,
+  and answers in the same conversation. The agent gets no program to run and may write only
+  in its working directory.
 - Show an exploit's outcome in `report`, next to the LPE potential, and in `show`.
 - Keep what became of an exploit for a CVE on a branch: the release it was tried on, the most
   a run proved, the runs it took, and where its source is.

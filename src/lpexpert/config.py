@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 from .analysis import AnalysisSettings
 from .claude import ClaudeSettings
+from .exploit import ExploitSettings
 from .kernel import KernelSettings
 from .lore import LoreSettings
 
@@ -20,6 +21,7 @@ class Config(BaseModel):
     kernel: KernelSettings = KernelSettings()
     lore: LoreSettings = LoreSettings()
     analysis: AnalysisSettings = AnalysisSettings()
+    exploit: ExploitSettings = ExploitSettings()
 
 
 def load_config(path: str | PathLike[str]) -> Config:

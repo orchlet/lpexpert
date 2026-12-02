@@ -591,7 +591,7 @@ def prepare(
     return [item for item in candidates if item.cve.id in chosen]
 
 
-def _cve(cve: Announcement) -> str:
+def cve_text(cve: Announcement) -> str:
     lines: list[str] = [f"{cve.id}: {cve.title}", "", "Affected and fixed versions:"]
     for fix in cve.fixes:
         parts: list[str] = []
@@ -757,7 +757,7 @@ def _kernel(work: Work) -> str:
 def triage_prompt(work: Work) -> str:
     body = TRIAGE.format(
         kernel=_kernel(work),
-        cve=_cve(work.cve),
+        cve=cve_text(work.cve),
         files=_files(work),
         history=_history(work),
         later=_later(work),
@@ -770,7 +770,7 @@ def lpe_prompt(work: Work, triage: Triage) -> str:
     evidence = "\n".join(f"- {item.ref}: {item.note}" for item in triage.evidence)
     body = LPE.format(
         kernel=_kernel(work),
-        cve=_cve(work.cve),
+        cve=cve_text(work.cve),
         summary=triage.summary,
         evidence=evidence,
         defconfig=work.config,
@@ -896,7 +896,7 @@ def _key(pair: tuple[Work, Plan]) -> str:
     return pair[0].cve.id
 
 
-def _cause(error: BaseException) -> str:
+def cause(error: BaseException) -> str:
     while error.__cause__ is not None:
         error = error.__cause__
     return f"{type(error).__name__}: {error}"
@@ -912,7 +912,7 @@ async def assess_all(ctx: FlowContext, work: Sequence[Work], plan: Plan) -> list
         if outcome.error is not None:
             key = outcome.key
             assert key is not None
-            logger.error("%s on %s was not assessed: %s", key, plan.branch, _cause(outcome.error))
+            logger.error("%s on %s was not assessed: %s", key, plan.branch, cause(outcome.error))
             failed.append(key)
     if plan.tally.calls:
         logger.info("%s: %s", plan.branch, plan.tally)

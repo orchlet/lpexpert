@@ -57,15 +57,38 @@ that preceded it; the numbers of the code follow once it runs.
   the token had uid 0. A second token sits in a file that only a process outside the app's
   SELinux domain may read, and proves the escape from SELinux. Neither token is in the prompt,
   and the harness, not the agent, reads the device to decide.
-- **Agent loop.** One agent per CVE and branch, in a fresh session, with the kernel source at
-  the last affected release, `System.map`, the configuration, and the LPE assessment. It
-  writes `exploit.c` and runs a script in its working directory, the one command besides git
-  that it may run. The script hands the source to the harness through a file in the working
-  directory and waits; the harness compiles the source, restores the device, installs and
-  starts the runner, and returns the output, the exit status, and the end of the kernel log.
-- **Results.** An `exploit` table holds, by CVE, branch, and release, whether a run proved
-  uid 0 and whether one escaped SELinux, how many runs it took, and where the source is. The
-  report shows it next to the LPE potential.
+- **Agent loop.** `lpexpert.exploit` gives one CVE on one branch to one agent at a time,
+  with the kernel source at the last affected release in the branch's worktree,
+  `lpx/System.map` and `lpx/gki.config` fetched from the release's build, and the LPE
+  assessment in the prompt. The conversation goes in turns. The agent writes C files under
+  `exploit/` and ends a turn with `{"run": true}`; lpexpert then compiles every `.c` file
+  there into one static aarch64 executable, has the device run it, and resumes the session
+  with what the exploit printed, how it ended, and the end of the kernel log. The agent goes
+  on in the same conversation, with its files where it left them, until it ends a turn with
+  its last word (`run: false` with an outcome, a summary, and a blocker) or its time is up.
+- **No program of its own.** The agent gets neither a compiler nor a script to call: only
+  read-only git, what the CLI lets through as read-only, and file tools scoped to its
+  working directory. It can write files, so a script in its working directory could be
+  replaced before it runs, and a compiler runs whatever its options name (`-fplugin`,
+  `-wrapper`, `-specs`). The plan had a script that hands the exploit over through files and
+  waits; this is why there is none.
+- **Turns, not a file to poll.** A run was first going to be asked for with a file and
+  awaited with `sleep`. The CLI blocks a standalone `sleep` longer than a few seconds, and a
+  resumed session was the shorter road: orchlet continues a backend session with a fixed
+  session policy, and the CLI's `--resume` picks the conversation up in about 10 seconds.
+  It needs the session kept, so this agent runs with `transcripts` on.
+- **Time.** `timeout` is for the whole CVE, every turn and run together. Each turn gets what
+  is left. After a run, a turn that says less than ten minutes are left asks for the last
+  word. An agent that fails before its first run leaves no record and is counted, as in the
+  analysis; one that fails after a run gets a record with what the runs proved.
+- **Attempts.** The CVEs that wait are grouped by release and the attempts of a release run
+  one after another, because they share the worktree and the device. Each attempt leaves the
+  worktree as it found it and keeps the exploit's files under
+  `<data_dir>/exploits/<CVE>/<branch>/`.
+- **Results.** An `exploit` table holds, by CVE and branch, the release the exploit was tried
+  on, the most a run proved (`root`, `escaped`, or `none`), how many runs it took, where the
+  source is, and the agent's summary. `report` shows the outcome next to the LPE potential
+  and `show` adds the summary.
 
 ## Release history
 
@@ -156,6 +179,16 @@ day, with no agent run.
 Each agent spends most of its time waiting on the model, so `concurrency` sets the
 throughput. A `git log` over the whole history takes 1.2 GB, which bounds how many agents
 one machine can run.
+
+### `[exploit]` settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `attempts` | `2` | Tries per CVE, the first included |
+| `timeout` | `7200` | Seconds per CVE, every turn and run together |
+| `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
+
+Attempts run one at a time, so there is no concurrency to set.
 
 ## Analysis
 
@@ -394,7 +427,8 @@ to the code that reads it, and `Config` only assembles them.
 | Section | Holds |
 | --- | --- |
 | `[claude]` | How the agent CLI is called, see the table under *Claude backend*. |
-| `[analysis]` | How the agents run, see the table under *Command line*. |
+| `[analysis]` | How the triage agents run, see the table under *Command line*. |
+| `[exploit]` | How the agent that writes an exploit runs, next to it. |
 | `[kernel]` | `url` of ACK and the `branches` to triage. |
 | `[lore]` | `url` of the archive's git epoch. |
 
@@ -492,6 +526,13 @@ neither OAuth nor the keychain: it needs `ANTHROPIC_API_KEY` or an `apiKeyHelper
 
 Settings are pydantic models with unknown keys forbidden, so a misspelled key fails where
 the settings are built rather than being ignored.
+
+`lpexpert.claude.exploiting` derives the settings of the agent that writes an exploit from
+these, given its working directory: the tools `Write` and `Edit` join `tools`; the rules
+`Write(//<working directory>/**)` and `Edit(//<working directory>/**)` join `allowed_tools`
+and nothing broader, since the file tools are not sandboxed; and `transcripts` is turned on
+because every turn but the first resumes the session before it. The sandbox and the git
+commands stay those of the table above.
 
 ## Project setup
 

@@ -157,6 +157,21 @@ last affected release: how the bug is reached, what the bug class allows, and wh
 mitigations stand in the way. The result is a potential rating, from high to none, with
 preconditions, mitigations, and evidence.
 
+### Exploit
+
+For each CVE whose LPE potential on a branch is one of the configured ones, a third agent
+writes an exploit for the last affected release and proves it on a device. The agent works
+in the branch's worktree at that release, with the kernel's symbol table and configuration,
+one CVE at a time. It never touches the device: it puts the exploit's C files in a directory
+and ends its turn with a request to run. The harness compiles them, runs the result on the
+device as an untrusted app, and answers with what the exploit printed, how it ended, and the
+end of the kernel log; the same conversation goes on until the agent gives its last word.
+
+The device holds two secrets before each run, new every time: one that only uid 0 can read
+and one that only a process outside the app's SELinux domain can read. An exploit proves
+privilege by printing them, and the device, not the agent, looks for them in what was
+printed.
+
 ### Results
 
 One SQLite file in the data directory. A verdict belongs to the CVE record it was made
@@ -175,6 +190,10 @@ the same there, and made anew otherwise.
 A verdict records who made it: the history, an agent, or an agent on another revision. An
 affected verdict whose LPE assessment is missing, because its run stopped or the assessment
 failed, is the first thing the next run takes up.
+
+An exploit record belongs to the CVE and the branch and names the release the exploit was
+tried on: the most a run proved, how many runs it took, and where the source is kept. A CVE
+with a record is left alone until it is named explicitly.
 
 An uncertain verdict stays as it is until a new release moves the one it was made on or a
 person settles it, so the report lists those CVEs too, after the affected ones.

@@ -5,6 +5,7 @@ import subprocess
 import uuid
 from dataclasses import replace
 from os import PathLike
+from pathlib import Path
 from typing import Any, Literal, cast
 
 from orchlet.backends import CommandBackend
@@ -18,8 +19,8 @@ type PermissionMode = Literal[
     "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"
 ]
 
-# Bash writes nothing outside the working directories, has no network, and reads nothing
-# outside them; the file tools stay inside them as well.
+# Bash writes nothing outside the working directories and has no network. It does not stop a
+# command from writing inside them: `git log --output=<file>` does, and relies on nothing.
 SANDBOX = json.dumps(
     {
         "sandbox": {"enabled": True},
@@ -59,6 +60,23 @@ class ClaudeSettings(BaseModel):
     sandbox: StrictBool = True
     transcripts: StrictBool = False
     extra_args: tuple[str, ...] = ()
+
+
+def exploiting(settings: ClaudeSettings, directory: Path) -> ClaudeSettings:
+    """The settings of the agent that writes an exploit.
+
+    It also edits files, but only in ``directory``: the file tools are not sandboxed, so an
+    unscoped `Write` rule lets an agent write anywhere its user can. It runs nothing of its
+    own, and its sessions are kept because the next turn resumes them.
+    """
+    within = tuple(f"{tool}(//{directory.as_posix().lstrip('/')}/**)" for tool in ("Write", "Edit"))
+    return settings.model_copy(
+        update={
+            "tools": (*settings.tools, "Write", "Edit"),
+            "allowed_tools": (*settings.allowed_tools, *within),
+            "transcripts": True,
+        }
+    )
 
 
 class ClaudeBackend(AgentBackend):
