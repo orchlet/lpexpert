@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-02
 
+- Tell the exploit agent that an answer still being written when its turn is cut is lost,
+  thinking included, and to think a little and then act. In the first real round the agent's
+  first answer ran for more than 13 minutes to the cut and left nothing; a fourth of the
+  round went with it.
 - Say in the log when a turn is cut, and whose: it was the only thing a run did that lpexpert
   did not report, and the line orchlet prints for it reads as a failure.
 - Let an exploit run for three minutes instead of one. The emulator is slow enough that a

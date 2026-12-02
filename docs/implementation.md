@@ -189,10 +189,13 @@ image on the kernel of a GKI release, in QEMU.
   the agent had asked, or notes that there is nothing there, and the next turn resumes the
   same session with the result. The CLI keeps a session as it goes, and `--resume` continues
   one whose process was killed. The first prompt says how long the round is and when a turn
-  is cut. The session of a first turn that was cut is read from the command orchlet wrote
-  down as it launched it (`lpexpert.claude.session_of`), since a killed turn says nothing
-  else. A cut leaves nothing in the store, so the log says which agent was cut and after how
-  many seconds.
+  is cut, and that an answer still being written then is lost with its thinking: in the
+  first real round the agent's first answer ran for more than 13 minutes, to the cut, and
+  left nothing, and the same agent then worked in answers of two to seven minutes. The
+  session of a first turn that was cut is read from the command orchlet wrote down as it
+  launched it (`lpexpert.claude.session_of`), since a killed turn says nothing else. A cut
+  leaves nothing in the store, so the log says which agent was cut and after how many
+  seconds.
 - **Time.** `timeout` is the time for the work of one step: the turns and runs of a round,
   an evaluation, or a reflection. No turn gets more than `turn` seconds or than the time
   left. After a run, a turn with less than ten minutes left asks for the last word. A try
