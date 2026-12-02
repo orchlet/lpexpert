@@ -12,6 +12,7 @@ import socket
 import subprocess
 import threading
 import time
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from collections.abc import Callable
@@ -106,10 +107,12 @@ SETTLED = (
     "start adbd",
 )
 
-# What one run does in the guest, as root over adb. The secrets are planted anew, the app is
-# started, and the script waits for the line the app logs when the exploit has ended. The
+# What starts one run in the guest, as root over adb. The secrets are planted anew and the app
+# is started; then the script waits, for as many seconds as the exploit may run, for the line the
+# app logs when the exploit has ended. The kernel's messages are let on to the kernel's console
+# too, which lands in a file of the lab: they are all that is left of a guest that panics. The
 # second secret is labelled as a type that the domain of an app may not read, `trace_data_file`.
-RUN = """D=/data/user/0/{package}
+START = """D=/data/user/0/{package}
 U=$(stat -c %u "$D")
 [ -d "$D/files" ] || mkdir "$D/files" && chown "$U:$U" "$D/files" && restorecon "$D/files"
 printf '%s' '{root}' > {root_file} && chown 0:0 {root_file} && chmod 600 {root_file} && restorecon {root_file} || echo {mark}-PLANT-FAILED
@@ -118,19 +121,48 @@ am force-stop {package}
 rm -f "$D/files/output.txt"
 logcat -c
 dmesg -c
-am start -n {package}/.Main >/dev/null
-n=0
-while [ "$n" -lt {seconds} ] && ! logcat -d -s LPEX:I | grep -q ': exit '; do n=$((n + 1)); sleep 1; done
+echo 7 > /proc/sys/kernel/printk
+am start -n {package}/.Main >/dev/null 2>&1
+echo {mark}-START $?
+end=$(( $(date +%s) + {seconds} ))
+while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit '; do sleep 1; done
+"""
+
+# What ends one run: everything that runs as the app's user is killed but the app itself, which
+# then sees the exploit's output through and notes its end; the app goes next, and whatever
+# took its name or its place after that. The kernel's steady chatter of this image is left out
+# of the report, since it would be all of the last lines.
+COLLECT = """D=/data/user/0/{package}
+U=$(stat -c %u "$D")
+A=$(pidof {package})
+for p in /proc/[0-9]*; do
+    while read -r key r rest; do
+        if [ "$key" = Uid: ]; then [ "$r" = "$U" ] && [ "${{p#/proc/}}" != "$A" ] && kill -9 "${{p#/proc/}}"; break; fi
+    done < "$p/status" 2>/dev/null
+done
+end=$(( $(date +%s) + 3 ))
+while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit '; do sleep 1; done
 am force-stop {package}
+for p in /proc/[0-9]*; do
+    while read -r key r rest; do
+        if [ "$key" = Uid: ]; then [ "$r" = "$U" ] && kill -9 "${{p#/proc/}}"; break; fi
+    done < "$p/status" 2>/dev/null
+done
+echo 1 > /proc/sys/kernel/printk
 echo {mark}-STATUS
 logcat -d -s LPEX:I | grep ': exit ' | tail -n 1
 echo {mark}-OUTPUT
 cat "$D/files/output.txt" 2>/dev/null
 echo
 echo {mark}-LOG
-dmesg | tail -n {lines}
+dmesg | grep -v -e 'servicemanager: ' -e 'init: Control message' -e "init: service '" -e 'logd: logdr: ' -e 'GceEventReporter: ' | tail -n {lines}
 echo {mark}-END
 """
+
+# The same chatter, to leave out of what is read from the lab's files.
+CHATTER = re.compile(
+    r"servicemanager: |init: Control message|init: service '|logd: logdr: |GceEventReporter: "
+)
 
 # What an app can read of the two secrets, which has to be nothing: with a secret an app can
 # read, no run on the device would prove anything. It also says what domain it runs in.
@@ -545,10 +577,12 @@ class QemuDevice:
         self.adb.ready(READY_SECONDS)
 
     def execute(self, apk: Path) -> Run:
-        """Install the APK, plant the secrets, start the exploit, and read what it came to."""
+        """Install the APK, plant the secrets, start the exploit, and read what it came to. What
+        the device kept is read even when the wait for the exploit had to be abandoned, and a
+        guest that answers no more is reported with its kernel's last words."""
         self.adb.install(apk)
         root, escaped, mark = secrets.token_hex(16), secrets.token_hex(16), secrets.token_hex(6)
-        script = RUN.format(
+        filled = dict(
             package=PACKAGE,
             root=root,
             escaped=escaped,
@@ -559,19 +593,43 @@ class QemuDevice:
             lines=KERNEL_LOG_LINES,
         )
         try:
-            report = self.adb.shell(script, timeout=RUN_SECONDS + 120)
+            started = self.adb.shell(START.format(**filled), timeout=RUN_SECONDS + 120)
         except RuntimeError, subprocess.TimeoutExpired:
-            # The guest went away, a panic most likely: the console has its last words.
-            console = self.lab / "console.log"
-            tail = console.read_text(errors="replace")[-4000:] if console.is_file() else ""
+            # The guest is too slow to answer in time, busy with the exploit most likely: what it
+            # kept is still to be had. A transport whose client was killed stays offline until
+            # it is connected again.
+            started = ""
+            with suppress(RuntimeError, subprocess.TimeoutExpired):
+                self.adb.connect()
+        if refused := re.search(rf"^{mark}-START ([1-9]\d*)$", started, re.M):
             return Run(
                 "",
                 None,
-                f"the guest went away during the run; its console ends with:\n{tail}",
+                f"the device could not start the app: `am start` exited with status {refused[1]}.",
                 False,
                 False,
             )
+        try:
+            report = self.adb.shell(COLLECT.format(**filled), timeout=180)
+        except RuntimeError, subprocess.TimeoutExpired:
+            return self._lost()
         return seen(report, mark, root, escaped)
+
+    def _lost(self) -> Run:
+        """A guest that answers no more, a panic most likely. Its kernel said its last words to
+        the kernel's console, which the lab keeps."""
+        console = self.lab / "kernel.log"
+        kept = console.read_text(errors="replace")[-30000:] if console.is_file() else ""
+        lines = [line for line in kept.splitlines() if not CHATTER.search(line)]
+        return Run(
+            "",
+            None,
+            "the device did not answer after the exploit ran; its kernel log ends with:\n"
+            + "\n".join(lines[-KERNEL_LOG_LINES:])
+            + "\n",
+            False,
+            False,
+        )
 
     def _start(self, resume: bool) -> None:
         """Start the emulator of the lab: on the snapshot, or on a fresh copy of its disk."""

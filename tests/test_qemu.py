@@ -186,29 +186,40 @@ class AdbTests(unittest.TestCase):
 
 
 class Guest(Adb):
-    """Stands in for adb and the guest behind it: it reads the secrets and the marker out of the
-    script the device sends and answers the way the script prints its report."""
+    """Stands in for adb and the guest behind it: from the scripts the device sends it takes
+    the secrets and the marker, and answers the way the scripts print their report."""
 
     def __init__(self, prints: Callable[[str, str], str] = lambda root, escaped: "") -> None:
         super().__init__()
         self.prints = prints
         self.installed: list[Path] = []
         self.secrets: list[tuple[str, str]] = []
-        self.script = ""
+        self.scripts: list[str] = []
 
     def install(self, apk: Path) -> None:
         self.installed.append(apk)
 
+    @staticmethod
+    def mark(script: str) -> str:
+        found = re.search(r"echo (\w+)-(STATUS|START)\b", script)
+        assert found is not None, "the script does not say where its report starts"
+        return found[1]
+
+    def started(self, script: str) -> str:
+        """Answer the script that starts a run as a guest that started the app."""
+        self.scripts.append(script)
+        secrets = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
+        self.secrets.append((secrets[0], secrets[1]))
+        return f"{self.mark(script)}-START 0\n"
+
     def shell(self, script: str, timeout: int) -> str:
-        self.script = script
-        root, escaped = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
-        self.secrets.append((root, escaped))
-        mark = re.search(r"^echo (\w+)-STATUS$", script, re.M)
-        assert mark is not None, "the script does not say where its report starts"
+        if "PLANT-FAILED" in script:
+            return self.started(script)
+        self.scripts.append(script)
         return report(
-            mark[1],
-            "12-02 06:22:29.416  4935  4958 I LPEX    : exit 7",
-            self.prints(root, escaped),
+            self.mark(script),
+            "12-02 06:22:29.416  4935  4958  I LPEX    : exit 7",
+            self.prints(*self.secrets[-1]),
             "[    1.000000] a kernel line\n",
         )
 
@@ -243,8 +254,11 @@ class ExecuteTests(unittest.TestCase):
                 False,
             ),
         )
+        start, collect = guest.scripts
         for path in (ROOT_TOKEN, ESCAPED_TOKEN):
-            self.assertIn(path, guest.script)
+            self.assertIn(path, start)
+        for secret in guest.secrets[0]:
+            self.assertNotIn(secret, collect)
 
     def test_every_run_is_judged_on_secrets_of_its_own(self):
         guest = Guest(lambda root, escaped: f"{root}\n{escaped}\n")
@@ -259,7 +273,41 @@ class ExecuteTests(unittest.TestCase):
         run = plugged(Guest(lambda root, escaped: "uid=10124\n"), self.lab).execute(self.apk)
         self.assertEqual((run.root, run.escaped, run.output), (False, False, "uid=10124\n"))
 
-    def test_a_guest_that_goes_away_is_reported_with_the_end_of_its_console(self):
+    def test_a_wait_that_is_given_up_still_reads_what_the_device_kept(self):
+        class Slow(Guest):
+            """A guest that does not answer the wait for the exploit in time."""
+
+            connected = 0
+
+            def shell(self, script: str, timeout: int) -> str:
+                if "PLANT-FAILED" in script:
+                    self.started(script)
+                    raise subprocess.TimeoutExpired("adb", timeout)
+                return super().shell(script, timeout)
+
+            def connect(self) -> None:
+                self.connected += 1
+
+        guest = Slow(lambda root, escaped: f"half a line of output and {root}\n")
+        run = plugged(guest, self.lab).execute(self.apk)
+        self.assertEqual((run.status, run.root), (7, True))
+        self.assertEqual(guest.connected, 1)
+
+    def test_an_app_that_the_device_cannot_start_is_said_so(self):
+        class Refused(Guest):
+            def shell(self, script: str, timeout: int) -> str:
+                answer = super().shell(script, timeout)
+                return answer.replace("-START 0", "-START 1")
+
+        guest = Refused()
+        run = plugged(guest, self.lab).execute(self.apk)
+        self.assertEqual(
+            (run.output, run.status, run.kernel),
+            ("", None, "the device could not start the app: `am start` exited with status 1."),
+        )
+        self.assertEqual(len(guest.scripts), 1)
+
+    def test_a_device_that_answers_no_more_is_reported_with_its_kernel_log(self):
         class Gone(Adb):
             def shell(self, script: str, timeout: int) -> str:
                 raise RuntimeError("adb failed: connection reset")
@@ -267,10 +315,19 @@ class ExecuteTests(unittest.TestCase):
             def install(self, apk: Path) -> None:
                 pass
 
-        (self.lab / "console.log").write_text("before\n[    9.1] Kernel panic - not syncing\n")
+        (self.lab / "kernel.log").write_text(
+            "[  100.1] init: service 'ot-daemon' requested start\n"
+            "[  100.2] servicemanager: Caller(pid=1) Tried to start\n"
+            "before\n[  100.3] Unable to handle kernel paging request\n"
+            "[  100.9] Kernel panic - not syncing\n"
+        )
         run = plugged(Gone(), self.lab).execute(self.apk)
         self.assertEqual((run.output, run.status, run.root, run.escaped), ("", None, False, False))
+        self.assertIn("the device did not answer after the exploit ran", run.kernel)
         self.assertIn("Kernel panic - not syncing", run.kernel)
+        self.assertIn("Unable to handle kernel paging request", run.kernel)
+        self.assertNotIn("servicemanager", run.kernel)
+        self.assertNotIn("ot-daemon", run.kernel)
 
 
 class Oracle(Adb):
@@ -284,6 +341,7 @@ class Oracle(Adb):
         super().__init__()
         self.wrong = wrong
         self.rooted = True
+        self.planted = ("f" * 32, "e" * 32)
 
     def install(self, apk: Path) -> None:
         pass
@@ -298,10 +356,11 @@ class Oracle(Adb):
         pass
 
     def shell(self, script: str, timeout: int) -> str:
-        if "PLANT-FAILED" in script:  # the script of a run
-            root, escaped = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
-            mark = re.search(r"^echo (\w+)-STATUS$", script, re.M)
-            assert mark is not None
+        if "PLANT-FAILED" in script:  # the script that starts a run, which plants the secrets
+            self.planted = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
+            return f"{Guest.mark(script)}-START 0\n"
+        if mark := re.search(r"^echo (\w+)-STATUS$", script, re.M):  # the one that collects it
+            root, escaped = self.planted
             what = [
                 f"domain: u:r:untrusted_app_34:{self.LEVEL}",
                 f"{ROOT_TOKEN}: {root if 'app-root' in self.wrong else 'unreadable'}",

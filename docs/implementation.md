@@ -83,12 +83,19 @@ image on the kernel of a GKI release, in QEMU.
   the snapshot `booted` (5 seconds), and the lab is marked ready: 5.5 minutes from nothing on
   the Android 17 image, 6 to 6.5 on the Android 16 one, each measured from cold twice.
 - **Every run.** The emulator starts on the snapshot and is continued: adb answers after 5.5
-  seconds. The APK is installed and a script runs as root: it plants the secrets, starts the
-  app, waits up to 60 seconds for the line the app logs when the exploit has ended, and prints
-  that line, what the exploit printed, and the last 80 lines of the kernel log. A run takes 15
-  to 24 seconds on the Android 17 image and 36 to 64 on the Android 16 one, with an exploit
-  that ends at once. A guest that goes away, a panic most likely, is reported with the end of
-  its console log.
+  seconds. The APK is installed, then two scripts run as root, each with a time of its own.
+  The first plants the secrets, clears the logs, lets the kernel's messages on to the kernel's
+  console, starts the app, and waits for as many as 60 seconds, counted on the clock, for the
+  line the app logs when the exploit has ended. The second kills everything that runs as the
+  app's user but the app, which then sees the exploit's output through; waits up to 3 seconds
+  for that line; stops the app and whatever is left; and prints the line, what the exploit
+  printed, and the last 80 lines of the kernel log without the image's steady chatter
+  (servicemanager, init's control messages, logd's bookkeeping, the boot reporter). A run
+  takes 15 to 24 seconds on the Android 17 image and 36 to 64 on the Android 16 one, with an
+  exploit that ends at once, and about 130 seconds with one that keeps the CPUs busy until it
+  is stopped. A guest that answers no more, a panic most likely, is reported with the last
+  lines of the kernel's console; and what the device kept is still read when the wait for the
+  exploit had to be given up.
 - **Labs.** `<data_dir>/android/lab/<tag>/` holds the disk (2 GB), an overlay with the snapshot
   (3 GB), and logs: 5 GB a release. At most `[device] labs` ready labs are kept; the one used
   longest ago is dropped, and built again from cold when its release is needed again.

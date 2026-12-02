@@ -4,6 +4,13 @@ Newest first.
 
 ## 2026-12-02
 
+- Keep what a run came to however busy the exploit kept the device: the first real exploit
+  made each poll of the wait take seconds, the wait overran its timeout, and the run's output
+  and kernel log were lost while the guest was alive and the exploit still running. The wait
+  is counted on the clock; a second script reads what the run left after killing everything
+  that runs as the app; the kernel's messages are let on to the kernel's console during a
+  run, so a panic leaves its last words in the lab; and the image's steady chatter is left
+  out of the kernel log in the report.
 - Ask for the next run the same way after a turn that was cut, when nothing has run yet:
   "to run the exploit", not "again".
 - Cut a turn of the agent that does not end: in the first real exploit batch one turn ran

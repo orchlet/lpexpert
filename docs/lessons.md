@@ -138,3 +138,10 @@
 - The newest file is not the one being watched. A retry had started a second session, and
   an hour of it was read as the continuation of the first. Follow a run by its events, and
   know how many tries a task has had before reading its transcript.
+- A loop that counts its turns is not bounded in time. Under a busy exploit each poll of the
+  wait took seconds, sixty of them overran the host's timeout, and the run's output and kernel
+  log were lost while the guest was alive. Count time on the clock, read what a run left in a
+  step of its own, and say what failed: "the guest went away" was adb gone offline.
+- Verify a failure path with the failure. "The guest went away, its console ends with:" had
+  never seen a guest go away: the console it read was the serial shell's, which carries no
+  kernel message, and the first real report ended with nothing at all.
