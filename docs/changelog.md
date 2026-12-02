@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Splice a GKI release into a Cuttlefish image without compiling anything: the release's
+  kernel and modules, its `boot.img` signed with Cuttlefish's key, and the rest Cuttlefish's.
 - Build the disk of a device: the partitions Cuttlefish names, each one image, 1.9 GB on disk.
 - Unpack the archives of Google's repository in one module, `archives`, for the SDK, the NDK,
   and a Cuttlefish build.
