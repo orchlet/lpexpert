@@ -183,3 +183,8 @@
   real reflection put the two together and proposed an exploit with the slide written into it.
   An oracle that looks for a secret cannot see where the exploit's knowledge came from; the
   rule and the agent that judges have to.
+- A tool an agent has is not a tool an agent uses. Three rounds had `WebSearch` and, told to
+  search early in the third, never called it once, and each ended where the tree ends; a
+  two-minute probe found on the web what they lacked. Put what has to come first first, as
+  the first thing the prompt asks; and try the tool the way an agent will: five queries sent
+  at once had four refused.

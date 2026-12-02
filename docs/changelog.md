@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-02
 
+- Have the first round of a CVE search the web before it reads the tree and write what it
+  finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after it read.
+  The exploit agents had the tools and, told to search early, never searched: a two-minute
+  probe found on the web a public proof of concept for the first real CVE and write-ups of
+  going from `untrusted_app` to root. The prompt also says that the search refuses queries
+  sent together, which the probe met four times in five.
 - Say in the three prompts what the test bed gives away and that it does not count. Every run
   starts from one snapshot, so the kernel is at the same addresses in every run, and a run's
   report shows the kernel log with the addresses of an oops; the reflection of the second real

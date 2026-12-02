@@ -121,7 +121,11 @@ image on the kernel of a GKI release, in QEMU.
   taken up again, and the agent that writes has a shell. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
      of the rounds before, the reflection on the last one, a copy of the exploit college, and
-     the web. It writes C files under `exploit/` and ends a turn with `{"run": true}`; lpexpert
+     the web. The first round of a CVE is told to search the web before it reads the tree,
+     one query at a time, for what is written about the CVE, for exploits of bugs like it,
+     and for how an app on Android has taken a kernel bug to root, and to write what it
+     finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after it read.
+     It writes C files under `exploit/` and ends a turn with `{"run": true}`; lpexpert
      compiles every `.c` file there into one static aarch64 executable linked with bionic, has
      the device run it, and resumes the session with what the exploit printed, how it ended,
      and the end of the kernel log. The same text is appended to `notes/round-N/RUNS.md`, so
@@ -156,11 +160,15 @@ image on the kernel of a GKI release, in QEMU.
 - **The web.** The three agents get the CLI's `WebSearch` and `WebFetch`, which the CLI refuses
   in the mode that never asks unless a rule lets them through. The prompt forbids copying an
   exploit for the CVE that someone else wrote, and asks the account to name what it read. The
-  exploit agent is told to search early for how bugs like its own were exploited and how an
-  app gets a kernel address past KASLR: the two first real rounds had the tools and never
-  searched, and ended where the tree ends, with no kernel address. The
-  agents that triage and assess have no web tools, so that the cost of a verdict stays what
-  was measured; `[claude]` can give them any tool.
+  exploit agents had the tools and never searched: three real rounds, told to search early in
+  the third, each ended where the tree ends, with no kernel address. So the first round of a
+  CVE is now told to search before all else (above). The search is rate-limited at the
+  endpoint: a probe that sent five queries at once had four refused with `too_many_requests`,
+  and the prompt says to send one at a time. The same probe found, in two minutes at medium
+  effort, a public proof of concept for the first real CVE and two write-ups of going from
+  `untrusted_app` to root, which is what its three rounds had lacked. The agents that triage
+  and assess have no web tools, so that the cost of a verdict stays what was measured;
+  `[claude]` can give them any tool.
 - **Documents.** Every agent writes its analysis into markdown and keeps its last message to
   one JSON object, since the output of a turn is limited.
 
@@ -171,6 +179,7 @@ image on the kernel of a GKI release, in QEMU.
   | `notes/round-N/EVALUATION.md` | the evaluator | Whether the success is real, and why |
   | `notes/round-N/REFLECTION.md` | the reflection | What was done poorly, what was not explored: the feedback for the next round, or why the CVE cannot be exploited |
   | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit college, when the success is real and the college lacks it |
+  | `notes/round-1/RESEARCH.md` | the exploit agent of the first round | What the web has on the CVE and on how bugs like it were exploited, each source with its address |
   | `college/*.md` | lpexpert, read-only | A copy of the exploit college, made anew before every step |
   | `lpx/System.map`, `lpx/gki.config` | lpexpert, read-only | The kernel's symbol table and configuration, put there again before every step |
 
