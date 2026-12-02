@@ -1,11 +1,15 @@
-"""Google's GKI release lists: the releases of a kernel series and the build behind each."""
+"""Google's GKI releases: the release list of a kernel series, the build behind each release,
+and the artifacts of such a build."""
 
 import html
 import re
+import shutil
 import urllib.request
 from collections.abc import Mapping
+from http.client import HTTPException
+from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from .store import Release, number
 
@@ -16,6 +20,9 @@ LIST = (
 _TAG = re.compile(r"(?P<branch>.+)_r(?P<number>\d+)$")
 # The site serves a list as JSON, or as the page that shows the JSON in a code block.
 _SHOWN = re.compile(r"<devsite-code>.*?<code[^>]*>(.*?)</code>", re.DOTALL)
+VIEWER = "https://ci.android.com/builds/submitted/{build}/{target}/latest/{artifact}"
+_EMBEDDED = re.compile(r"var JSVariables = (\{.*?\});", re.DOTALL)
+TRIES = 3
 
 
 class _Build(BaseModel):
@@ -65,3 +72,59 @@ def read(text: str) -> dict[str, list[Release]]:
 def fetch(url: str) -> Mapping[str, list[Release]]:
     with urllib.request.urlopen(url, timeout=60) as response:
         return read(response.read().decode("utf-8"))
+
+
+class _Viewer(BaseModel):
+    """What the page of one artifact embeds."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    build_id: str = Field(alias="buildId")
+    artifact: str
+    artifact_url: str = Field(default="", alias="artifactUrl")
+
+
+def artifact_url(build: int, target: str, artifact: str, viewer: str = VIEWER) -> str:
+    """The signed storage URL of an artifact of a public build. It lasts about a day.
+
+    The list of a build is not public: the page of one artifact is, and it embeds where the
+    artifact is. A missing artifact has a page without a URL.
+    """
+    page_url = viewer.format(build=build, target=target, artifact=artifact)
+    with urllib.request.urlopen(page_url, timeout=60) as response:
+        page = response.read().decode("utf-8")
+    found = _EMBEDDED.search(page)
+    assert found is not None, f"{page_url} embeds no data"
+    shown = _Viewer.model_validate_json(found[1])
+    assert shown.build_id == str(build) and shown.artifact == artifact
+    if not shown.artifact_url:
+        raise LookupError(f"build {build} of {target} has no artifact {artifact}")
+    return shown.artifact_url
+
+
+def download(url: str, path: Path) -> None:
+    """Write what ``url`` serves to ``path``, over at most three tries.
+
+    A try that fails leaves nothing behind, so a file that is there is whole.
+    """
+    part = path.with_name(path.name + ".part")
+    for left in range(TRIES, 0, -1):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response, part.open("wb") as out:
+                shutil.copyfileobj(response, out)
+        except OSError, HTTPException:
+            part.unlink(missing_ok=True)
+            if left == 1:
+                raise
+        else:
+            part.replace(path)
+            return
+
+
+def artifact(build: int, target: str, name: str, directory: Path) -> Path:
+    """A file of a public build under ``directory``, fetched where it is not there yet."""
+    path = directory / name
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        download(artifact_url(build, target, name), path)
+    return path

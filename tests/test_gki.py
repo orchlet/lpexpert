@@ -1,7 +1,12 @@
+import tempfile
 import unittest
+from unittest import mock
+from pathlib import Path
 
-from lpexpert.gki import list_of, read
+from lpexpert.gki import artifact, artifact_url, download, list_of, read
 from lpexpert.store import Release
+
+FIXTURES = Path(__file__).parent / "fixtures"
 
 LIST = """{
   "name": "android16-6.12",
@@ -53,6 +58,44 @@ class GkiTests(unittest.TestCase):
         misplaced = LIST.replace('"android16-6.12-2025-09_r2"', '"android16-6.12-2026-09_r2"')
         with self.assertRaisesRegex(AssertionError, "android16-6.12-2026-09_r2 in"):
             read(misplaced)
+
+    def test_the_page_of_an_artifact_says_where_the_artifact_is(self):
+        page = f"file://{FIXTURES}/build_artifact.html"
+        url = artifact_url(17084295, "kernel_aarch64", "System.map", viewer=page)
+        self.assertTrue(
+            url.startswith(
+                "https://storage.googleapis.com/android-build/builds/aosp_kernel-common-"
+            )
+        )
+        self.assertIn("/17084295/", url)
+        self.assertTrue(url.endswith("&Signature=trimmed%3D"))
+        with self.assertRaises(AssertionError):
+            artifact_url(17084294, "kernel_aarch64", "System.map", viewer=page)
+        with self.assertRaisesRegex(LookupError, "17084295 of kernel_aarch64 has no artifact"):
+            artifact_url(
+                17084295,
+                "kernel_aarch64",
+                "System.map",
+                viewer=f"file://{FIXTURES}/build_artifact_missing.html",
+            )
+
+    def test_an_artifact_that_is_there_is_not_fetched_and_a_failed_download_leaves_nothing(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch("lpexpert.gki.artifact_url", side_effect=AssertionError("fetched")),
+        ):
+            root = Path(directory)
+            build = root / "build"
+            build.mkdir()
+            (build / "System.map").write_text("addresses\n")
+            gki = root / "gki"
+            (gki / "sub").mkdir(parents=True)
+            kept = gki / "sub" / "System.map"
+            kept.write_text("addresses\n")
+            self.assertEqual(artifact(17084295, "kernel_aarch64", "sub/System.map", gki), kept)
+            with self.assertRaises(OSError):
+                download(f"file://{build}/vmlinux", gki / "sub" / "vmlinux")
+            self.assertEqual([path.name for path in (gki / "sub").iterdir()], ["System.map"])
 
     def test_the_url_of_a_list_follows_from_the_branch_name(self):
         root = "https://source.android.com/static/docs/core/architecture/kernel/"
