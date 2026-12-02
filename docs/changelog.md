@@ -6,6 +6,13 @@ Newest first.
 
 - Plan the orchestration of an exploit in rounds, with an evaluator and a reflection, documents
   every agent has to write, a limit on rounds and on restarts, and the exploit college.
+- Take a CVE in rounds, with three agents: one writes the exploit, a second judges whether
+  the success it claims is real, a third looks at a failure and says whether another round
+  is worth trying. What the device said about every run is written to `notes/round-N/RUNS.md`
+  from lpexpert's own records for the reviewers, and every agent writes its analysis into a
+  markdown document. The stage ends in `exploited`, `unexploitable`, or `failed`; the store
+  keeps what each round came to (schema 5), and `show` prints the rounds. The agent backend
+  takes the directories an agent may write in: two for the exploit agent, one for the reviewers.
 - Keep what a run came to however busy the exploit kept the device: the first real exploit
   made each poll of the wait take seconds, the wait overran its timeout, and the run's output
   and kernel log were lost while the guest was alive and the exploit still running. The wait

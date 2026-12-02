@@ -65,14 +65,18 @@ class ClaudeSettings(BaseModel):
     extra_args: tuple[str, ...] = ()
 
 
-def exploiting(settings: ClaudeSettings, directory: Path) -> ClaudeSettings:
-    """The settings of the agent that writes an exploit.
+def writing(settings: ClaudeSettings, *directories: Path) -> ClaudeSettings:
+    """The settings of an agent that also edits files, but only under ``directories``.
 
-    It also edits files, but only in ``directory``: the file tools are not sandboxed, so an
-    unscoped `Write` rule lets an agent write anywhere its user can. It runs nothing of its
-    own, and its sessions are kept because the next turn resumes them.
+    The file tools are not sandboxed, so an unscoped rule lets an agent write anywhere its
+    user can. It runs nothing of its own, and its sessions are kept because the next turn
+    resumes them.
     """
-    within = tuple(f"{tool}(//{directory.as_posix().lstrip('/')}/**)" for tool in ("Write", "Edit"))
+    within = tuple(
+        f"{tool}(//{directory.as_posix().lstrip('/')}/**)"
+        for directory in directories
+        for tool in ("Write", "Edit")
+    )
     return settings.model_copy(
         update={
             "tools": (*settings.tools, "Write", "Edit"),

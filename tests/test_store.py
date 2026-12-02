@@ -183,15 +183,64 @@ class StoreTests(unittest.TestCase):
             self.store.awaiting_exploit("branch-a", ("low", "medium", "high")), [high.id, low.id]
         )
         tried = Exploit(
-            high.id, "branch-a", "branch-r1", "none", 3, "No way in.", "a/source", "session", "t"
+            high.id,
+            "branch-a",
+            "branch-r1",
+            "failed",
+            3,
+            "none",
+            3,
+            "No way in.",
+            "exploits/CVE-2026-1/branch-a/exploit",
+            "exploits/CVE-2026-1/branch-a",
+            (),
+            "t",
         )
         self.store.save_exploit(tried)
         self.assertEqual(self.store.awaiting_exploit("branch-a", ("high", "medium")), [])
         self.assertEqual(self.store.exploits("branch-a"), {high.id: tried})
         self.assertEqual(self.store.exploits("branch-b"), {})
-        proven = replace(tried, outcome="root", runs=5)
+        proven = replace(
+            tried, status="exploited", rounds=1, outcome="root", runs=5, ideas=("cross-cache.md",)
+        )
         self.store.save_exploit(proven)
         self.assertEqual(self.store.exploits("branch-a"), {high.id: proven})
+
+    def test_rounds_are_counted_from_the_start_and_kept_as_they_come(self):
+        cve = "CVE-2026-0001"
+        started = self.store.start_round(cve, "branch-a", 1)
+        self.assertEqual(
+            (
+                started.starts,
+                started.closed,
+                started.claimed,
+                started.proved,
+                started.runs,
+                started.word,
+            ),
+            (1, False, None, None, 0, ""),
+        )
+        self.assertEqual(self.store.rounds(cve, "branch-a"), [started])
+        done = replace(
+            started,
+            closed=True,
+            claimed="root",
+            proved="root",
+            runs=4,
+            word="It gets uid 0.",
+            session_id="session-1",
+            evaluated="success",
+            verdict_note="Run 3 printed the root secret.",
+        )
+        self.store.save_round(done)
+        self.store.start_round(cve, "branch-a", 2)
+        # A round that starts over is counted, and what the earlier start left is forgotten.
+        again = self.store.start_round(cve, "branch-a", 1)
+        self.assertEqual(
+            (again.starts, again.closed, again.claimed, again.runs), (2, False, None, 0)
+        )
+        self.assertEqual([round_.number for round_ in self.store.rounds(cve, "branch-a")], [1, 2])
+        self.assertEqual(self.store.rounds(cve, "branch-b"), [])
 
     def test_releases_are_kept_per_branch_oldest_first_and_follow_the_list(self):
         second = Release("branch-a_r2", "2026-11-02", "a" * 40, 1002)

@@ -129,23 +129,56 @@ class LpeRecord:
     created_at: str
 
 
+type ExploitStatus = Literal["exploited", "unexploitable", "failed"]
+type Evaluation = Literal["success", "failure"]
+type Reflection = Literal["again", "never"]
+
+
 @dataclass(frozen=True)
 class Exploit:
-    """What became of writing an exploit for a CVE on the last affected release of a branch.
+    """How the work on an exploit for a CVE ended on the last affected release of a branch.
 
-    ``outcome`` is the most a run proved on the device: uid 0, or that and leaving the
-    SELinux domain of an app. ``none`` is a crash at most.
+    ``outcome`` is the most a run proved on the device in every round: uid 0, or that and
+    leaving the SELinux domain of an app. ``none`` is a crash at most. ``summary`` is the last
+    word on it: the evaluator's, the reflection's, or why the rounds were used up.
     """
 
     cve_id: str
     branch: str
     revision: str
+    status: ExploitStatus
+    rounds: int
     outcome: Outcome
     runs: int
     summary: str
     source: str
-    session_id: str | None
+    materials: str
+    ideas: tuple[str, ...]
     created_at: str
+
+
+@dataclass(frozen=True)
+class Round:
+    """One round of the work on an exploit: what its agent started, said, and was told.
+
+    ``claimed`` is what the agent's last word said it achieved, and ``proved`` the most a run
+    of the round proved on the device. ``word`` is the agent's summary, or why there is none.
+    """
+
+    cve_id: str
+    branch: str
+    number: int
+    starts: int
+    closed: bool
+    claimed: Outcome | None
+    proved: Outcome | None
+    runs: int
+    word: str
+    session_id: str | None
+    evaluated: Evaluation | None
+    verdict_note: str
+    reflected: Reflection | None
+    reflection_note: str
 
 
 @dataclass(frozen=True)
@@ -160,7 +193,7 @@ class ReportRow:
     potential: Potential | None
     last_affected: str | None
     fixed: str | None
-    outcome: Outcome | None
+    exploit: ExploitStatus | None
 
 
 SCHEMA = """
@@ -230,13 +263,33 @@ CREATE TABLE IF NOT EXISTS exploit (
     cve_id TEXT NOT NULL,
     branch TEXT NOT NULL,
     revision TEXT NOT NULL,
+    status TEXT NOT NULL,
+    rounds INTEGER NOT NULL,
     outcome TEXT NOT NULL,
     runs INTEGER NOT NULL,
     summary TEXT NOT NULL,
     source TEXT NOT NULL,
-    session_id TEXT,
+    materials TEXT NOT NULL,
+    ideas TEXT NOT NULL,
     created_at TEXT NOT NULL,
     PRIMARY KEY (cve_id, branch)
+);
+CREATE TABLE IF NOT EXISTS exploit_round (
+    cve_id TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    round INTEGER NOT NULL,
+    starts INTEGER NOT NULL,
+    closed INTEGER NOT NULL,
+    claimed TEXT,
+    proved TEXT,
+    runs INTEGER NOT NULL,
+    word TEXT NOT NULL,
+    session_id TEXT,
+    evaluated TEXT,
+    verdict_note TEXT NOT NULL,
+    reflected TEXT,
+    reflection_note TEXT NOT NULL,
+    PRIMARY KEY (cve_id, branch, round)
 );
 CREATE TABLE IF NOT EXISTS backport (
     upstream TEXT NOT NULL,
@@ -263,6 +316,19 @@ _LPE_COLUMNS = (
     "cve_id, branch, revision, potential, summary, preconditions, mitigations, evidence,"
     " session_id, created_at"
 )
+
+
+def _upsert(
+    table: str, columns: Sequence[str], key: Sequence[str], untouched: Sequence[str] = ()
+) -> str:
+    """A statement that inserts a row into ``table`` or, where its ``key`` columns match one
+    that is there, sets every column but those of the key and those in ``untouched``."""
+    changed = [column for column in columns if column not in (*key, *untouched)]
+    return (
+        f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)}) "
+        f"ON CONFLICT({', '.join(key)}) DO UPDATE SET "
+        + ", ".join(f"{column} = excluded.{column}" for column in changed)
+    )
 
 
 def _json(value: object) -> str:
@@ -336,18 +402,98 @@ def _verdict(row: tuple[object, ...]) -> VerdictRecord:
     )
 
 
+_EXPLOIT = (
+    "cve_id, branch, revision, status, rounds, outcome, runs, summary, source, materials,"
+    " ideas, created_at"
+)
+_ROUND = (
+    "cve_id, branch, round, starts, closed, claimed, proved, runs, word, session_id,"
+    " evaluated, verdict_note, reflected, reflection_note"
+)
+
+
 def _exploit(row: tuple[object, ...]) -> Exploit:
-    cve_id, branch, revision, outcome, runs, summary, source, session, at = row
+    (
+        cve_id,
+        branch,
+        revision,
+        status,
+        rounds,
+        outcome,
+        runs,
+        summary,
+        source,
+        materials,
+        ideas,
+        at,
+    ) = row
     return Exploit(
         cast(str, cve_id),
         cast(str, branch),
         cast(str, revision),
+        cast(ExploitStatus, status),
+        int(cast(int, rounds)),
         cast(Outcome, outcome),
         int(cast(int, runs)),
         cast(str, summary),
         cast(str, source),
-        cast(str | None, session),
+        cast(str, materials),
+        tuple(cast(list[str], json.loads(cast(str, ideas)))),
         cast(str, at),
+    )
+
+
+def _values(record: Round) -> tuple[object, ...]:
+    return (
+        record.cve_id,
+        record.branch,
+        record.number,
+        record.starts,
+        record.closed,
+        record.claimed,
+        record.proved,
+        record.runs,
+        record.word,
+        record.session_id,
+        record.evaluated,
+        record.verdict_note,
+        record.reflected,
+        record.reflection_note,
+    )
+
+
+def _round(row: tuple[object, ...]) -> Round:
+    (
+        cve_id,
+        branch,
+        number,
+        starts,
+        closed,
+        claimed,
+        proved,
+        runs,
+        word,
+        session,
+        evaluated,
+        verdict_note,
+        reflected,
+        reflection_note,
+    ) = row
+    return Round(
+        cast(str, cve_id),
+        cast(str, branch),
+        int(cast(int, number)),
+        int(cast(int, starts)),
+        bool(closed),
+        cast(Outcome | None, claimed),
+        cast(Outcome | None, proved),
+        int(cast(int, runs)),
+        cast(str, word),
+        cast(str | None, session),
+        cast(Evaluation | None, evaluated),
+        cast(str, verdict_note),
+        cast(Reflection | None, reflected),
+        cast(str, reflection_note),
     )
 
 
@@ -380,7 +526,7 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "4"
+SCHEMA_VERSION = "5"
 
 
 def number(tag: str) -> int:
@@ -595,35 +741,70 @@ class Store:
             )
 
     def exploits(self, branch: str) -> dict[str, Exploit]:
-        """The exploits written for ``branch``, by CVE."""
+        """What became of the exploit of every CVE tried on ``branch``, by CVE."""
         with self._connect() as db:
             rows = db.execute(
-                "SELECT cve_id, branch, revision, outcome, runs, summary, source, session_id,"
-                " created_at FROM exploit WHERE branch = ?",
-                (branch,),
+                f"SELECT {_EXPLOIT} FROM exploit WHERE branch = ?", (branch,)
             ).fetchall()
         return {cast(str, row[0]): _exploit(tuple(row)) for row in rows}
 
     def save_exploit(self, record: Exploit) -> None:
         with self._connect() as db:
             db.execute(
-                "INSERT INTO exploit (cve_id, branch, revision, outcome, runs, summary, source,"
-                " session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT(cve_id, branch) DO UPDATE SET revision = excluded.revision,"
-                " outcome = excluded.outcome, runs = excluded.runs, summary = excluded.summary,"
-                " source = excluded.source, session_id = excluded.session_id,"
-                " created_at = excluded.created_at",
+                _upsert("exploit", _EXPLOIT.split(", "), ("cve_id", "branch")),
                 (
                     record.cve_id,
                     record.branch,
                     record.revision,
+                    record.status,
+                    record.rounds,
                     record.outcome,
                     record.runs,
                     record.summary,
                     record.source,
-                    record.session_id,
+                    record.materials,
+                    _json(list(record.ideas)),
                     record.created_at,
                 ),
+            )
+
+    def rounds(self, cve_id: str, branch: str) -> list[Round]:
+        """The rounds of the work on the exploit of a CVE on a branch, in order."""
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT {_ROUND} FROM exploit_round WHERE cve_id = ? AND branch = ?"
+                " ORDER BY round",
+                (cve_id, branch),
+            ).fetchall()
+        return [_round(tuple(row)) for row in rows]
+
+    def start_round(self, cve_id: str, branch: str, number: int) -> Round:
+        """Note that the agent of round ``number`` was started once more, from scratch: what an
+        earlier start left of that round no longer counts."""
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO exploit_round (cve_id, branch, round, starts, closed, runs, word,"
+                " verdict_note, reflection_note) VALUES (?, ?, ?, 1, 0, 0, '', '', '') "
+                "ON CONFLICT(cve_id, branch, round) DO UPDATE SET starts = starts + 1,"
+                " closed = 0, claimed = NULL, proved = NULL, runs = 0, word = '',"
+                " session_id = NULL, evaluated = NULL, verdict_note = '', reflected = NULL,"
+                " reflection_note = ''",
+                (cve_id, branch, number),
+            )
+            row = db.execute(
+                f"SELECT {_ROUND} FROM exploit_round WHERE cve_id = ? AND branch = ? AND round = ?",
+                (cve_id, branch, number),
+            ).fetchone()
+        return _round(tuple(row))
+
+    def save_round(self, record: Round) -> None:
+        """Write what a round came to. How often its agent was started stays as it is."""
+        with self._connect() as db:
+            db.execute(
+                _upsert(
+                    "exploit_round", _ROUND.split(", "), ("cve_id", "branch", "round"), ("starts",)
+                ),
+                _values(record),
             )
 
     def awaiting_exploit(self, branch: str, potentials: Sequence[Potential]) -> list[str]:
@@ -746,7 +927,7 @@ class Store:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT v.cve_id, c.title, v.branch, v.status, v.summary, l.potential, "
-                "v.last_affected, v.fixed, e.outcome "
+                "v.last_affected, v.fixed, e.status "
                 "FROM verdict v JOIN cve c ON c.id = v.cve_id "
                 "LEFT JOIN lpe l ON l.cve_id = v.cve_id AND l.branch = v.branch "
                 "LEFT JOIN exploit e ON e.cve_id = v.cve_id AND e.branch = v.branch "
@@ -765,9 +946,9 @@ class Store:
                 cast(Potential | None, potential),
                 cast(str | None, last_affected),
                 cast(str | None, fixed),
-                cast(Outcome | None, outcome),
+                cast(ExploitStatus | None, tried),
             )
-            for cve_id, title, branch, status, summary, potential, last_affected, fixed, outcome in rows
+            for cve_id, title, branch, status, summary, potential, last_affected, fixed, tried in rows
         ]
 
     def counts(self, branches: Sequence[str]) -> dict[tuple[str, str], int]:

@@ -165,31 +165,73 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("CVE-2026-2", text)
         self.assertIn("1 more; raise --limit to see them", text)
 
-    def test_the_outcome_of_an_exploit_shows_next_to_the_lpe_potential(self):
+    def test_how_an_exploit_came_out_shows_in_the_report_and_its_rounds_in_show(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)
         self.assessment("CVE-2026-1", "b1", "high")
+        materials = "/data/exploits/CVE-2026-1/b1"
         self.store.save_exploit(
             Exploit(
                 "CVE-2026-1",
                 "b1",
                 "r3",
+                "exploited",
+                2,
                 "root",
-                4,
-                "It gets uid 0.",
-                "CVE-2026-1/b1/exploit",
-                "session-3",
+                7,
+                "Run 4 printed the root secret.",
+                f"{materials}/exploit",
+                materials,
+                (),
                 "t",
             )
         )
-        text = output("-c", self.config, "report")
-        self.assertIn("high ≤ r3, exploit root", self.line_of(text, "CVE-2026-1"))
-        self.assertEqual(
-            json.loads(output("-c", self.config, "report", "--json"))[0]["outcome"], "root"
+        first = self.store.start_round("CVE-2026-1", "b1", 1)
+        self.store.save_round(
+            replace(
+                first,
+                closed=True,
+                claimed="escaped",
+                proved="none",
+                runs=3,
+                word="I am out.",
+                reflected="again",
+                reflection_note="Try the stale-pointer path.",
+            )
         )
-        text = output("-c", self.config, "show", "CVE-2026-1")
-        self.assertIn("  Exploit: root after 4 runs, tried on r3: It gets uid 0.", text)
-        self.assertIn("  Source: CVE-2026-1/b1/exploit", text)
-        self.assertNotIn("Exploit:", text.split("\nb2\n")[1])
+        second = self.store.start_round("CVE-2026-1", "b1", 2)
+        self.store.start_round("CVE-2026-1", "b1", 2)
+        self.store.save_round(
+            replace(
+                second,
+                starts=2,
+                closed=True,
+                claimed="root",
+                proved="root",
+                runs=4,
+                word="It gets uid 0.",
+                evaluated="success",
+                verdict_note="Run 4 printed the root secret.",
+            )
+        )
+        text = output("-c", self.config, "report")
+        self.assertIn("high ≤ r3, exploit exploited", self.line_of(text, "CVE-2026-1"))
+        rows = json.loads(output("-c", self.config, "report", "--json"))
+        self.assertEqual(rows[0]["exploit"], "exploited")
+        self.assertNotIn("outcome", rows[0])
+        # The console wraps its lines; what it says does not depend on where.
+        shown = " ".join(output("-c", self.config, "show", "CVE-2026-1").split())
+        for expected in (
+            "Exploit on r3: exploited after 2 rounds and 7 runs; at best a run proved root."
+            " Run 4 printed the root secret.",
+            "Round 1: the agent claimed escaped; no run proved a secret, in 3 runs;"
+            " the reflection says another round is worth it: Try the stale-pointer path.",
+            "Round 2: the agent claimed root (started 2 times); a run proved root, in 4 runs;"
+            " the evaluator believes the success: Run 4 printed the root secret.",
+            f"Materials: {materials}",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, shown)
+        self.assertNotIn("Exploit", shown.split(" b2 ")[1])
 
     def test_show_prints_each_verdict_with_its_grounds_and_assessment(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)

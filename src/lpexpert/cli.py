@@ -15,13 +15,13 @@ from rich.table import Table
 from rich.text import Text
 
 from . import analysis, exploit, lore, qemu
-from .claude import ClaudeBackend, exploiting
+from .claude import ClaudeBackend, writing
 from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
 from .logging import configure
 from .runner import Runner
-from .store import AFFECTED, UNCERTAIN, Potential, ReportRow, Store, VerdictRecord
+from .store import AFFECTED, UNCERTAIN, Potential, ReportRow, Round, Store, VerdictRecord
 from .toolchain import Toolchain
 
 MIRROR = "lore/linux-cve-announce.git"
@@ -46,11 +46,11 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
     trees.update()
 
 
-def backend(config: Config, writing: bool = False) -> Callable[[Path], ClaudeBackend]:
-    """The agent backend for a worktree: the one that writes an exploit also edits files."""
+def backend(config: Config) -> Callable[..., ClaudeBackend]:
+    """The agent backend for a worktree; given directories in it, one that may also write there."""
 
-    def built(worktree: Path) -> ClaudeBackend:
-        settings = exploiting(config.claude, worktree) if writing else config.claude
+    def built(worktree: Path, *directories: Path) -> ClaudeBackend:
+        settings = writing(config.claude, *directories) if directories else config.claude
         return ClaudeBackend(settings, cwd=worktree)
 
     return built
@@ -104,8 +104,8 @@ def _cell(store: Store, cve_id: str, branch: str, row: ReportRow | None) -> Text
         mark = row.potential or UNASSESSED
         if row.last_affected is not None:
             mark += f" ≤ {_release(row.last_affected)}"
-        if row.outcome is not None:
-            mark += f", exploit {row.outcome}"
+        if row.exploit is not None:
+            mark += f", exploit {row.exploit}"
         return Text(mark, style="bold" if mark in GRAVE else "")
     verdict = store.verdict(cve_id, branch)
     if verdict is None:
@@ -176,6 +176,38 @@ def _reach(verdict: VerdictRecord) -> str:
     )
 
 
+def _came(record: Round) -> str:
+    """What one round of the work on an exploit came to."""
+    claimed = (
+        "the agent gave no last word"
+        if record.claimed is None
+        else f"the agent claimed {record.claimed}"
+    )
+    if record.starts > 1:
+        claimed += f" (started {record.starts} times)"
+    proved = (
+        "nothing was run"
+        if record.proved is None
+        else f"a run proved {record.proved}"
+        if record.proved != "none"
+        else "no run proved a secret"
+    )
+    said = [f"{claimed}; {proved}, in {record.runs} runs"]
+    if record.evaluated is not None:
+        trusted = record.evaluated == "success"
+        said.append(
+            f"the evaluator {'believes the success' if trusted else 'does not believe it'}:"
+            f" {record.verdict_note}"
+        )
+    if record.reflected is not None:
+        again = record.reflected == "again"
+        said.append(
+            f"the reflection says {'another round is worth it' if again else 'no round will help'}:"
+            f" {record.reflection_note}"
+        )
+    return "; ".join(said)
+
+
 def show(store: Store, cve: str, branches: Sequence[str]) -> None:
     """Print a CVE and, for each branch, what was decided about it and on what grounds."""
     record = store.announcement(cve)
@@ -220,13 +252,17 @@ def show(store: Store, cve: str, branches: Sequence[str]) -> None:
                 console.print(f"  Session {assessment.session_id}", markup=False)
         tried = store.exploits(name).get(cve)
         if tried is not None:
+            rounds = "round" if tried.rounds == 1 else "rounds"
             console.print(
-                f"  Exploit: {tried.outcome} after {tried.runs} runs, tried on"
-                f" {tried.revision}: {tried.summary}",
+                f"  Exploit on {tried.revision}: {tried.status} after {tried.rounds} {rounds}"
+                f" and {tried.runs} runs; at best a run proved {tried.outcome}."
+                f" {tried.summary}",
                 markup=False,
             )
+            for record in store.rounds(cve, name):
+                console.print(f"    Round {record.number}: {_came(record)}", markup=False)
             if tried.source:
-                console.print(f"  Source: {tried.source}", markup=False)
+                console.print(f"  Materials: {tried.materials}", markup=False)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -263,7 +299,7 @@ def parser() -> argparse.ArgumentParser:
         "exploit", help="have an exploit written and proven for the CVEs that offer LPE"
     )
     writing.add_argument(
-        "--limit", type=positive, metavar="N", help="at most N CVEs per branch get an attempt"
+        "--limit", type=positive, metavar="N", help="at most N CVEs per branch get an exploit"
     )
     writing.add_argument(
         "--cve",
@@ -297,12 +333,12 @@ def assess(
 def try_exploits(
     config: Config, store: Store, trees: KernelTrees, cves: Sequence[str], limit: int | None
 ) -> int:
-    """Have an exploit written for what offers LPE; return how many attempts failed."""
+    """Have exploits written for what offers LPE; return how many were not taken to an end."""
     runner = Runner(config.data_dir / "runner")
     toolchain = Toolchain(config.data_dir / "toolchain")
     job = exploit.Job(
         settings=config.exploit,
-        backend=backend(config, writing=True),
+        backend=backend(config),
         devices=qemu.devices(config.device, config.data_dir / "android", runner, toolchain),
         package=lambda binary: runner.package(binary, binary.with_name("exploit.apk")),
         toolchain=toolchain,

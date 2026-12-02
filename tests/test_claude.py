@@ -13,7 +13,7 @@ from orchlet.errors import BackendError, ConfigurationError
 from orchlet.models import AgentRequest
 from orchlet.runners import CancellationToken
 
-from lpexpert.claude import SANDBOX, ClaudeBackend, ClaudeSettings, exploiting
+from lpexpert.claude import SANDBOX, ClaudeBackend, ClaudeSettings, writing
 
 HEALTHY = json.dumps({"enabled": True, "unavailableReason": None})
 
@@ -119,15 +119,16 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(option(command, "--settings"), SANDBOX)
         self.assertEqual(command[-2:], ["--session-id", "session"])
 
-    def test_the_agent_that_writes_an_exploit_may_write_only_in_its_directory(self):
+    def test_the_agent_that_writes_may_write_only_in_the_directories_it_is_given(self):
         directory = self.root / "ack" / "b1"
-        settings = exploiting(ClaudeSettings(), directory)
+        settings = writing(ClaudeSettings(), directory / "exploit", directory / "notes")
         command = ClaudeBackend(settings, executable=self.executable).command("s", resume=False)
         self.assertEqual(option(command, "--tools"), "Read,Grep,Glob,Bash,Write,Edit")
         allowed = command[command.index("--allowedTools") + 1 :]
-        within = f"//{directory.as_posix().lstrip('/')}/**"
-        self.assertIn(f"Write({within})", allowed)
-        self.assertIn(f"Edit({within})", allowed)
+        for given in (directory / "exploit", directory / "notes"):
+            within = f"//{given.as_posix().lstrip('/')}/**"
+            self.assertIn(f"Write({within})", allowed)
+            self.assertIn(f"Edit({within})", allowed)
         self.assertNotIn("Write", allowed)
         self.assertNotIn("Edit", allowed)
         self.assertNotIn("--no-session-persistence", command)
