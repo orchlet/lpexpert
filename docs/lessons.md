@@ -87,3 +87,32 @@
   a static glibc binary, died at once as an app: the seccomp filter of an app kills it at the
   `rseq` its start calls for. A probe that printed each syscall before making it named the
   one in a single run.
+- A host side that only writes never sees what its guest sends back. The sensors HAL
+  deadlocked and a boot hung every third time: the hub had fed its port from the moment the
+  emulator started, the port was a terminal in cooked mode until the HAL made it raw, and
+  the terminal ate bytes of what waited. The echo of the cooked terminal sat in the socket's
+  send queue, unread because nothing read it. Read both directions, and give a guest nothing
+  before it asks.
+- Check the first contact, not only the steady state. `connect` began with `adb disconnect`,
+  which fails when there is nothing to disconnect; by hand every session had connected
+  first, so the device came up whenever it was watched and never unattended. A step that
+  makes a state clean must find it clean already.
+- An oracle is only as good as its test on the image. A file of the app's own under
+  `/data/local/tmp` stood for "outside the app's domain", and the app read it; of thirty
+  file types tried there, one was closed to `untrusted_app` and open to `shell`. The first
+  boot of a release now runs a probe that must fail to read both secrets, and a root shell
+  cannot `runcon` its way into an app to check more.
+- A step that sits minutes into a boot costs minutes a try. On a failure keep the subject
+  alive and take code to run against it from a file: what had taken a reboot apiece took
+  seconds, and the same session finished the steps after the one that failed.
+- A template with `%` of its own is no format string, and a string that becomes source is
+  still a string. A C template with `printf("%s")` in it broke `%`-formatting; a newline
+  inside a Python string split a Java literal. Fill templates with `replace`, and compile
+  whatever is generated before the device does.
+- Two drivers on one port, one lab: the second emulator could not bind the adb port and said
+  so at once, which is right. But start the next attempt only once the last is gone, and keep
+  the PID of every chain started in the background.
+- To cut one block out of a file, cut that block, not everything after an anchor. A commit
+  staged from "the file up to this line" dropped a section that lay after the one it meant
+  to leave out. Check every intermediate version with `git show` against the file it came
+  from before going on, and repair by a new commit.

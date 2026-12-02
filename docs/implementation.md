@@ -4,21 +4,25 @@ Implementation details that `arch.md` does not cover. Newest section first.
 
 ## Device and exploit
 
-Plan of 2026-12-02, written before the code. What is measured here comes from the research
-that preceded it; the numbers of the code follow once it runs.
+Built on 2026-12-02, after a plan of the same day; what is measured here is from this machine
+(16 threads, 16 GB) on that day. "Emulator" is QEMU and "guest" the Android in it.
 
 ### Materials
 
 - **Cuttlefish image.** One build of `aosp_cf_arm64_only_phone-userdebug` on ci.android.com:
   `aosp_cf_arm64_only_phone-img-<bid>.zip` with `boot.img`, `init_boot.img`, `vendor_boot.img`,
   `super.img`, `userdata.img`, and the `vbmeta` images, and `cvd-host_package-x86_64.tar.gz`
-  with the tools that unpack them. Android 17 is build 17087704 of
-  `aosp-android-latest-release`, for KMI android17-6.18. Android 16 is build 15581820 of the
-  same branch, for KMI android16-5, which is the 2025-09 branch; the 2025-12 and 2026-09
-  branches are KMI android16-6 and need an image of that KMI.
+  with the tools that unpack and repack them. Android 17 is build 17087704, for KMI android17-5
+  (the android17-6.18 branch); Android 16 is build 15581820, for KMI android16-5 (the
+  android16-6.12-2025-09 branch). The 2025-12 and 2026-09 branches are KMI android16-6 and have
+  no image: with this one the kernel panics in `gunyah_init`, or its first module fails on
+  `module_layout`, so a CVE on them has no device. `lpexpert.cuttlefish.Image` fetches both
+  archives once into `<data_dir>/android/cuttlefish/<build>/` (3.7 GB).
 - **GKI release.** The artifacts of build `kernel_bid` of target `kernel_aarch64`: `boot.img`
-  with the kernel, `system_dlkm.img` with its modules, `System.map`, `vmlinux`, and the
-  configuration. The viewer page of an artifact embeds a signed storage URL that lasts a day.
+  with the kernel, `system_dlkm.erofs.img` with its modules, `System.map`, and the
+  configuration as `kernel_aarch64_dot_config`. The viewer page of an artifact embeds a signed
+  storage URL that lasts a day; the page is asked for up to three times, as the site answers
+  503 for a moment now and then. They are kept under `<data_dir>/android/gki/<tag>/`.
 - **SDK.** build-tools and a platform from `dl.google.com/android/repository`, for the runner
   APK: `aapt2`, `d8`, `zipalign`, `apksigner`, and `android.jar`. The JDK on the host compiles
   the Java. `lpexpert.runner.Runner` fetches the two archives, checks their SHA-1, and builds
@@ -32,36 +36,89 @@ that preceded it; the numbers of the code follow once it runs.
 
 ### Device
 
-- **Splice.** A disk with the partitions Cuttlefish names: the `boot.img` of the GKI release,
-  the `init_boot`, `vendor_boot`, `vbmeta`, and `userdata` images of the Cuttlefish build, a
-  `super` image whose `system_dlkm` is the release's, and empty `misc`, `metadata`, and `frp`
-  partitions.
-- **QEMU.** Upstream QEMU 11.1.4 from a clone, TCG, 4 GB of memory, 8 vCPUs, `virt` machine.
-  The kernel boots directly from the `Image` in the release's `boot.img`, with the vendor
-  ramdisk fragment and the `init_boot` ramdisk as the initrd. virtio-console ports carry the
-  kernel log and logcat to files, and the sensors HAL talks to a host program over two more.
-  A vhost-vsock device and a kernel parameter that names the OpenThread node keep two HALs
-  from crashing. adb reaches the guest through slirp on a host port.
-- **First boot and snapshot.** The first boot takes about 5 minutes under TCG and ends with
-  the network and adb configured over the serial console; then the VM state is saved with
-  `savevm`. Every later run starts from the snapshot and has adb after 8 seconds. A snapshot
-  is 3 GB, so a few are kept and the rest rebuilt when they are needed again.
+`lpexpert.qemu.QemuDevice` is the `Device` of the exploit stage: the Android of a Cuttlefish
+image on the kernel of a GKI release, in QEMU.
+
+- **Splice** (`lpexpert.splice`). Nothing is compiled. `<data_dir>/android/splice/<tag>/`
+  holds what the release's build and the Cuttlefish build make together:
+  - The kernel, from the release's `boot.img`.
+  - That `boot.img` with its footer signed again. The published footer is unsigned and first
+    stage will not mount system on it (`avb_slot_verify failed, result: 6`); Cuttlefish's
+    `vbmeta` chain trusts Cuttlefish's test key, which the host package ships. The kernel in
+    front of the footer stays as published.
+  - The release's modules, flat in an ext4 image with a hashtree and a `vbmeta` made for that
+    content, in the layout Cuttlefish's userland reads (`/system/lib/modules`), as a
+    `system_dlkm` partition in Cuttlefish's `super` image.
+  - The vendor ramdisk with the release's copies of the modules first stage loads, and without
+    the three the release kernel refuses (`libarc4`, `mac80211`, `mac80211_hwsim`), which the
+    release ships and loads later from `system_dlkm`.
+  - The rest Cuttlefish's: `init_boot`, `vendor_boot`, the other `vbmeta` images, `system`,
+    `vendor`, `userdata`.
+- **Disk** (`lpexpert.disk`). A GPT disk with the partitions Cuttlefish names, one image behind
+  each; zero chunks are left out, so 1.9 GB on disk. Its partitions' contents were compared
+  byte for byte with those of a disk built independently from the same images.
+- **Emulator** (`lpexpert.qemu`). Upstream QEMU 11.1 from a clone, unmodified, run as the
+  user: TCG with a thread per vCPU, 8 vCPUs, 4 GB, the `virt` machine. The kernel goes in with
+  `-kernel`, the vendor ramdisk and the `init_boot` ramdisk with `-initrd`. Twenty-one
+  virtio-console ports: the kernel log and logcat go to files, two carry the sensors HAL
+  (below), and the serial console is a unix socket, through which the first boot is configured.
+  QMP saves the state. adb reaches the guest through user networking on host port 4545, on an
+  adb server of lpexpert's own (5038): the adb server of the machine owns 5037 and scans 5555
+  to 5585. No vhost-vsock and no privilege are needed: a kernel parameter stands in for what
+  Cuttlefish's thread network service provides, and the services that need a host side are
+  stopped.
+- **The sensors HAL.** The HAL of the image asks the host for its sensors on one console and
+  reads their values on another, and until it is answered `sensorservice` does not appear:
+  system_server's main thread then waits for it, and its watchdog kills it. `lpexpert.cuttlefish.Hub`
+  answers `list-sensors` with the mask of Cuttlefish's simulator and feeds the values of the
+  continuous sensors once a second. It feeds nothing before the question, as Cuttlefish's
+  simulator does not: the HAL's port is a terminal in cooked mode when the HAL opens it and raw
+  a moment later, and what arrives in between is garbled for good (the terminal eats bytes),
+  which leaves the HAL deadlocked. A guest restored from its snapshot has asked already and is
+  fed at once.
+- **First boot** (`_cold`). The disk is built and the emulator starts. Over the console, the
+  root shell turns kernel messages off, the boot is awaited (4.5 to 5 minutes), and adb is set
+  to listen on TCP. Then adbd is made root and `check()` makes sure of the two secrets
+  (below): 10 seconds with one run of a probe. The emulator is stopped, its state is saved as
+  the snapshot `booted` (5 seconds), and the lab is marked ready.
+- **Every run.** The emulator starts on the snapshot and is continued: adb answers after 5.5
+  seconds. The APK is installed and a script runs as root: it plants the secrets, starts the
+  app, waits up to 60 seconds for the line the app logs when the exploit has ended, and prints
+  that line, what the exploit printed, and the last 80 lines of the kernel log. A run takes 15
+  to 19 seconds. A guest that goes away, a panic most likely, is reported with the end of its
+  console log.
+- **Labs.** `<data_dir>/android/lab/<tag>/` holds the disk (2 GB), an overlay with the snapshot
+  (3 GB), and logs: 5 GB a release. At most `[device] labs` ready labs are kept; the one used
+  longest ago is dropped, and built again from cold when its release is needed again.
 - **Fidelity.** The kernel is the official one, byte for byte, and the modules in
-  `system_dlkm` are the release's. The vendor side is Cuttlefish's for the same Android
-  version and KMI.
+  `system_dlkm` are the release's. Android, its vendor side, and the first-stage modules are
+  Cuttlefish's, as Google built them for that Android version and KMI. What a phone has and the
+  guest does not: a SoC, its drivers, and a TEE. An exploit that needs a vendor driver or a
+  particular piece of hardware has nothing to run against; one in the core kernel meets the
+  kernel of the release, with the same configuration and the same SELinux policy as a
+  userdebug Cuttlefish.
 
 ### Exploit
 
 - **Runner APK.** An app with no permissions whose only code starts the exploit, shipped as
   the app's native library, so that it runs as an app process: the `untrusted_app` SELinux
-  domain, the app's groups, and its seccomp filter. The exploit's output goes to logcat. The
-  APK is built from a template for every attempt: the binary in, `zipalign`, `apksigner` with
-  a generated key.
-- **Oracle.** Before a run the harness writes a random token into a file in the app's own
-  directory that belongs to root and that the app's domain may read; an exploit that prints
-  the token had uid 0. A second token sits in a file that only a process outside the app's
-  SELinux domain may read, and proves the escape from SELinux. Neither token is in the prompt,
-  and the harness, not the agent, reads the device to decide.
+  domain, the app's groups, and its seccomp filter, under which a system call glibc makes at
+  its start (`rseq`) ends the process with exit status 159. The APK is built from a template for every attempt: the binary in,
+  `zipalign`, `apksigner` with a generated key; 0.4 seconds.
+
+
+- **Oracle.** Before every run the device holds two secrets, new each time, and lpexpert looks
+  for them in what the exploit printed; nothing else counts.
+  - `ROOT`: a file in the app's own directory, owned by root with mode 600 and labelled as the
+    app's data with the app's categories. An exploit that prints its content had uid 0, in the
+    app's domain or out of it.
+  - `ESCAPED`: a file that belongs to the app's user and is readable by its owner, labelled
+    `trace_data_file`: on this image the domain `untrusted_app` may not read that type and
+    `shell` may. An exploit that prints its content left the domain of an app. (With the
+    label its directory gives, `shell_data_file`, it was the app's to read.)
+  - `check()` makes sure of both on the first boot of a release, or what a run proves would
+    mean nothing: a probe run as the app must read neither; the first file must be root's,
+    600, with the app's label; and adbd as the shell user must read the second.
 - **Agent loop.** `lpexpert.exploit` gives one CVE on one branch to one agent at a time,
   with the kernel source at the last affected release in the branch's worktree,
   `lpx/System.map` and `lpx/gki.config` fetched from the release's build, and the LPE
@@ -90,7 +147,8 @@ that preceded it; the numbers of the code follow once it runs.
 - **Attempts.** The CVEs that wait are grouped by release and the attempts of a release run
   one after another, because they share the worktree and the device. Each attempt leaves the
   worktree as it found it and keeps the exploit's files under
-  `<data_dir>/exploits/<CVE>/<branch>/`.
+  `<data_dir>/exploits/<CVE>/<branch>/`. A branch with no Android image is left alone: nothing
+  is tried and nothing fails.
 - **Results.** An `exploit` table holds, by CVE and branch, the release the exploit was tried
   on, the most a run proved (`root`, `escaped`, or `none`), how many runs it took, where the
   source is, and the agent's summary. `report` shows the outcome next to the LPE potential
@@ -151,6 +209,8 @@ day, with no agent run.
 | `lpexpert update` | Mirror the list, fetch the clone, read the release lists, reset the worktrees, index new commits. |
 | `lpexpert analyze` | Judge each branch release by release: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
 | `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
+| `lpexpert exploit` | For every CVE that is affected on a branch and whose LPE potential asks for one, have an agent write an exploit on the last affected release and try it on a device; at most `--limit` per branch. |
+| `lpexpert exploit --cve ID` | The same for the named CVEs only. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |
 | `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
 
@@ -191,11 +251,20 @@ one machine can run.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `attempts` | `2` | Tries per CVE, the first included |
+| `attempts` | `2` | Tries per turn of the agent, the first included |
 | `timeout` | `7200` | Seconds per CVE, every turn and run together |
 | `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
 
 Attempts run one at a time, so there is no concurrency to set.
+
+### `[device]` settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `qemu` | `~/qemu/build/aarch64` | Where `qemu-system-aarch64` and `qemu-img` are, from a clone built with `--target-list=aarch64-softmmu` |
+| `labs` | `3` | Ready labs kept at once, 5 GB each |
+| `memory` | `4096` | Memory of the guest, in MiB |
+| `images` | `android17-6.18-2026-09` → 17087704, `android16-6.12-2025-09` → 15581820 | The Cuttlefish build a branch's kernel is spliced into, by ACK branch; a branch without one has no device |
 
 ## Analysis
 

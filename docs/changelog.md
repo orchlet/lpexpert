@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-02
 
+- Run Android on a GKI release in QEMU and judge an exploit as a device, with `lpexpert
+  exploit`: the official image of the last affected release boots from cold once (5 minutes),
+  is checked that its two secrets hold, and is saved as a snapshot that every run starts from
+  (15 seconds). The sensors HAL gets its host side, which feeds it only once it has asked.
 - Splice a GKI release into a Cuttlefish image without compiling anything: the release's
   kernel and modules, its `boot.img` signed with Cuttlefish's key, and the rest Cuttlefish's.
 - Build the disk of a device: the partitions Cuttlefish names, each one image, 1.9 GB on disk.

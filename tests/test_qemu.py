@@ -1,0 +1,341 @@
+import os
+import re
+import subprocess
+import socket
+import sys
+import tempfile
+import threading
+import unittest
+from collections.abc import Callable
+from pathlib import Path
+from unittest.mock import patch
+
+from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, Run
+from lpexpert.qemu import ADB_PORT, Adb, Console, QemuDevice, oldest, probe, seen
+
+MARK = "a1b2c3d4e5f6"
+MARKED = re.compile(rb'echo "(LPX\d{5})""(\d{4}END)"\$\?')
+
+
+def guest(sock: socket.socket, *answers: bytes | None) -> None:
+    """Stand in for the console: answer each command with the next of ``answers``, the echo of
+    the command and what it printed, and then the prompt, the echo of the command that asks
+    for the status, and the status itself. None answers nothing, as when a kernel message
+    cuts the answer before its end."""
+
+    def serve() -> None:
+        for answer in answers:
+            found = MARKED.search(sock.recv(65536))
+            assert found is not None
+            if answer is None:
+                continue
+            asked = found[1].decode() + found[2].decode()
+            sock.sendall(
+                answer + f'console:/ # echo "{asked[:8]}""{asked[8:]}"$?\n{asked}0\n'.encode()
+            )
+
+    threading.Thread(target=serve, daemon=True).start()
+
+
+def report(mark: str, status: str, output: str, log: str) -> str:
+    """What the run's script prints, from its first line to its last."""
+    return f"{mark}-STATUS\n{status}\n{mark}-OUTPUT\n{output}\n{mark}-LOG\n{log}{mark}-END\n"
+
+
+class ConsoleTests(unittest.TestCase):
+    def console(self, *answers: bytes | None) -> Console:
+        ours, theirs = socket.socketpair()
+        self.addCleanup(ours.close)
+        self.addCleanup(theirs.close)
+        console = object.__new__(Console)
+        console.sock = ours
+        ours.settimeout(1.0)
+        guest(theirs, *answers)
+        return console
+
+    def test_a_command_comes_back_with_its_output_and_its_status(self):
+        console = self.console(b"getprop sys.boot_completed\n1\n")
+        self.assertEqual(console.run("getprop sys.boot_completed", seconds=5), ("0", "1"))
+
+    def test_an_answer_that_never_comes_sends_the_command_again(self):
+        console = self.console(None, b"getprop sys.boot_completed\n1\n")
+        self.assertEqual(console.run("getprop sys.boot_completed", seconds=1), ("0", "1"))
+
+    def test_no_marker_in_time_is_an_error(self):
+        console = self.console()
+        with self.assertRaises(RuntimeError):
+            console.run("true", seconds=1)
+
+
+class ProbeTests(unittest.TestCase):
+    def test_the_probe_is_c_that_compiles_and_names_both_secrets(self):
+        source = probe()
+        built = subprocess.run(
+            ["cc", "-Wall", "-fsyntax-only", "-x", "c", "-"], input=source, text=True
+        )
+        self.assertEqual(built.returncode, 0, built.stderr)
+        self.assertEqual((ROOT_TOKEN in source, ESCAPED_TOKEN in source), (True, True))
+        self.assertNotIn("@", source)
+
+
+class ReportTests(unittest.TestCase):
+    def test_what_the_guest_printed_about_a_run_is_what_the_run_came_to(self):
+        text = report(
+            MARK,
+            "12-02 06:22:29.416  4935  4958 I LPEX    : exit 7",
+            "uid=10124\nhello\n",
+            "[   10.000000] the kernel said\n[   11.000000] it is over\n",
+        )
+        self.assertEqual(
+            seen(text, MARK, "root-secret", "escaped-secret"),
+            Run(
+                "uid=10124\nhello\n",
+                7,
+                "[   10.000000] the kernel said\n[   11.000000] it is over\n",
+                False,
+                False,
+            ),
+        )
+
+    def test_a_secret_in_the_output_is_what_the_run_proved(self):
+        text = report(MARK, "I LPEX    : exit 159", "uid=0\nroot-secret\nescaped-secret\n", "")
+        self.assertEqual(
+            seen(text, MARK, "root-secret", "escaped-secret"),
+            Run("uid=0\nroot-secret\nescaped-secret\n", 159, "", True, True),
+        )
+
+    def test_an_exploit_that_did_not_end_has_no_status(self):
+        text = report(MARK, "", "", "the log\n")
+        self.assertEqual(seen(text, MARK, "r", "e").status, None)
+
+
+class LabTests(unittest.TestCase):
+    def test_the_lab_used_longest_ago_goes_when_one_more_than_kept_is_ready(self):
+        with tempfile.TemporaryDirectory() as directory:
+            lab = Path(directory) / "lab"
+            for n, tag in enumerate("abcde"):
+                (lab / tag).mkdir(parents=True)
+                ready = lab / tag / "ready"
+                ready.write_text("")
+                os.utime(ready, (1000 + n, 1000 + n))
+            (lab / "f").mkdir()  # one that is still booting: it has nothing to drop
+            self.assertEqual([found.name for found in oldest(lab / "e", 4)], ["a", "b"])
+            self.assertEqual([found.name for found in oldest(lab / "e", 5)], ["a"])
+            self.assertEqual([found.name for found in oldest(lab / "e", 6)], [])
+            self.assertEqual([found.name for found in oldest(lab / "g", 3)], ["a", "b", "c"])
+
+
+class AdbTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def test_the_guest_is_not_on_a_port_an_adb_server_scans(self):
+        self.assertNotIn(ADB_PORT, range(5555, 5586, 2))
+        self.assertEqual(ADB_PORT, 4545)
+
+    def adb(self, *behaviour: str) -> Adb:
+        """adb as a script: the first word of each line of its log says what it answered."""
+        log = self.root / "adb.log"
+        script = self.root / "adb"
+        script.write_text(
+            f"#!{sys.executable}\n"
+            "import pathlib, sys\n"
+            f"pathlib.Path({str(log)!r}).open('a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+            + "\n".join(behaviour)
+            + "\n"
+        )
+        script.chmod(0o755)
+        environ = patch.dict(os.environ, {"PATH": f"{self.root}{os.pathsep}{os.defpath}"})
+        environ.start()
+        self.addCleanup(environ.stop)
+        return Adb()
+
+    def test_the_guest_is_connected_though_adb_has_no_entry_of_it_yet(self):
+        # adb answers a disconnect of what it is not connected to with an error.
+        adb = self.adb(
+            "if 'disconnect' in sys.argv: sys.exit('error: no such device')",
+            "print('connected to ' + sys.argv[-1])",
+        )
+        adb.connect()
+        self.assertEqual(
+            (self.root / "adb.log").read_text().splitlines(),
+            ["-P 5038 disconnect localhost:4545", "-P 5038 connect localhost:4545"],
+        )
+
+    def test_waiting_for_a_guest_that_never_comes_says_what_adb_answered(self):
+        adb = self.adb("print(\"failed to connect to 'localhost:4545': timed out\")")
+        with self.assertRaises(RuntimeError) as waiting:
+            adb.ready(1)
+        self.assertIn("failed to connect to 'localhost:4545': timed out", str(waiting.exception))
+
+
+class Guest(Adb):
+    """Stands in for adb and the guest behind it: it reads the secrets and the marker out of the
+    script the device sends and answers the way the script prints its report."""
+
+    def __init__(self, prints: Callable[[str, str], str] = lambda root, escaped: "") -> None:
+        super().__init__()
+        self.prints = prints
+        self.installed: list[Path] = []
+        self.secrets: list[tuple[str, str]] = []
+        self.script = ""
+
+    def install(self, apk: Path) -> None:
+        self.installed.append(apk)
+
+    def shell(self, script: str, timeout: int) -> str:
+        self.script = script
+        root, escaped = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
+        self.secrets.append((root, escaped))
+        mark = re.search(r"^echo (\w+)-STATUS$", script, re.M)
+        assert mark is not None, "the script does not say where its report starts"
+        return report(
+            mark[1],
+            "12-02 06:22:29.416  4935  4958 I LPEX    : exit 7",
+            self.prints(root, escaped),
+            "[    1.000000] a kernel line\n",
+        )
+
+
+def plugged(guest: Adb, lab: Path) -> QemuDevice:
+    """A device of which only the guest is there: nothing of it gets started."""
+    made = object.__new__(QemuDevice)
+    made.adb = guest
+    made.lab = lab
+    return made
+
+
+class ExecuteTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.lab = Path(temporary.name)
+        self.apk = self.lab / "exploit.apk"
+        self.apk.write_bytes(b"apk")
+
+    def test_a_run_installs_the_apk_and_comes_back_with_what_the_exploit_printed(self):
+        guest = Guest(lambda root, escaped: f"uid=0\n{root}\n")
+        run = plugged(guest, self.lab).execute(self.apk)
+        self.assertEqual(guest.installed, [self.apk])
+        self.assertEqual(
+            run,
+            Run(
+                f"uid=0\n{guest.secrets[0][0]}\n",
+                7,
+                "[    1.000000] a kernel line\n",
+                True,
+                False,
+            ),
+        )
+        for path in (ROOT_TOKEN, ESCAPED_TOKEN):
+            self.assertIn(path, guest.script)
+
+    def test_every_run_is_judged_on_secrets_of_its_own(self):
+        guest = Guest(lambda root, escaped: f"{root}\n{escaped}\n")
+        device = plugged(guest, self.lab)
+        self.assertEqual(
+            (device.execute(self.apk).root, device.execute(self.apk).escaped), (True, True)
+        )
+        self.assertNotEqual(guest.secrets[0], guest.secrets[1])
+        self.assertNotEqual(guest.secrets[0][0], guest.secrets[0][1])
+
+    def test_no_secret_in_the_output_proves_nothing(self):
+        run = plugged(Guest(lambda root, escaped: "uid=10124\n"), self.lab).execute(self.apk)
+        self.assertEqual((run.root, run.escaped, run.output), (False, False, "uid=10124\n"))
+
+    def test_a_guest_that_goes_away_is_reported_with_the_end_of_its_console(self):
+        class Gone(Adb):
+            def shell(self, script: str, timeout: int) -> str:
+                raise RuntimeError("adb failed: connection reset")
+
+            def install(self, apk: Path) -> None:
+                pass
+
+        (self.lab / "console.log").write_text("before\n[    9.1] Kernel panic - not syncing\n")
+        run = plugged(Gone(), self.lab).execute(self.apk)
+        self.assertEqual((run.output, run.status, run.root, run.escaped), ("", None, False, False))
+        self.assertIn("Kernel panic - not syncing", run.kernel)
+
+
+class Oracle(Adb):
+    """adb to a guest on which the secrets are as they should be, or as ``wrong`` says:
+    `app-root` or `app-escaped` for one the app reads, `owned` for a root secret that is the
+    app's, `shell` for an escaped one that the shell domain cannot read."""
+
+    LEVEL = "s0:c124,c256,c512,c768"
+
+    def __init__(self, *wrong: str) -> None:
+        super().__init__()
+        self.wrong = wrong
+        self.rooted = True
+
+    def install(self, apk: Path) -> None:
+        pass
+
+    def root(self) -> None:
+        self.rooted = True
+
+    def unroot(self) -> None:
+        self.rooted = False
+
+    def ready(self, seconds: int) -> None:
+        pass
+
+    def shell(self, script: str, timeout: int) -> str:
+        if "PLANT-FAILED" in script:  # the script of a run
+            root, escaped = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
+            mark = re.search(r"^echo (\w+)-STATUS$", script, re.M)
+            assert mark is not None
+            what = [
+                f"domain: u:r:untrusted_app_34:{self.LEVEL}",
+                f"{ROOT_TOKEN}: {root if 'app-root' in self.wrong else 'unreadable'}",
+                f"{ESCAPED_TOKEN}: {escaped if 'app-escaped' in self.wrong else 'unreadable'}",
+            ]
+            return report(mark[1], "I LPEX    : exit 0", "\n".join(what) + "\n", "")
+        if script.startswith("stat "):
+            owner = "u0_a124" if "owned" in self.wrong else "root"
+            return f"{owner} 600 u:object_r:app_data_file:{self.LEVEL}\n"
+        assert script.startswith("cat "), script
+        if "shell" in self.wrong:
+            return f"cat: {ESCAPED_TOKEN}: Permission denied\n"
+        return "0" * 32 + "\n"
+
+
+class Checked(QemuDevice):
+    """A device of which only what the self-check touches is there."""
+
+    def __init__(self, guest: Adb, lab: Path) -> None:
+        self.adb = guest
+        self.lab = lab
+
+    def describe(self) -> str:
+        return "a device"
+
+    def _package(self, source: str) -> Path:
+        return self.lab / "probe.apk"
+
+
+class CheckTests(unittest.TestCase):
+    def test_a_device_on_which_the_secrets_are_what_they_should_be_passes(self):
+        oracle = Oracle()
+        Checked(oracle, Path("/nowhere")).check()
+        self.assertTrue(oracle.rooted, "adbd is root again for the runs")
+
+    def test_a_device_on_which_an_app_reads_a_secret_is_refused(self):
+        for wrong in ("app-root", "app-escaped"):
+            with self.subTest(wrong=wrong), self.assertRaises(RuntimeError):
+                Checked(Oracle(wrong), Path("/nowhere")).check()
+
+    def test_a_device_whose_root_secret_is_not_roots_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            Checked(Oracle("owned"), Path("/nowhere")).check()
+
+    def test_a_device_on_which_no_other_domain_reads_the_escaped_secret_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            Checked(Oracle("shell"), Path("/nowhere")).check()
+
+
+if __name__ == "__main__":
+    unittest.main()

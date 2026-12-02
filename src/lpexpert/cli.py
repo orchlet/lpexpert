@@ -5,7 +5,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
 
@@ -14,13 +14,15 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from . import analysis, lore
-from .claude import ClaudeBackend
+from . import analysis, exploit, lore, qemu
+from .claude import ClaudeBackend, exploiting
 from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
 from .logging import configure
+from .runner import Runner
 from .store import AFFECTED, UNCERTAIN, Potential, ReportRow, Store, VerdictRecord
+from .toolchain import Toolchain
 
 MIRROR = "lore/linux-cve-announce.git"
 POTENTIALS: tuple[Potential, ...] = ("high", "medium", "low", "unknown", "none")
@@ -42,6 +44,16 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
     """Bring the CVE records and the kernel trees up to date."""
     lore.sync(config.data_dir / MIRROR, config.lore, store)
     trees.update()
+
+
+def backend(config: Config, writing: bool = False) -> Callable[[Path], ClaudeBackend]:
+    """The agent backend for a worktree: the one that writes an exploit also edits files."""
+
+    def built(worktree: Path) -> ClaudeBackend:
+        settings = exploiting(config.claude, worktree) if writing else config.claude
+        return ClaudeBackend(settings, cwd=worktree)
+
+    return built
 
 
 def listed(
@@ -247,10 +259,61 @@ def parser() -> argparse.ArgumentParser:
         "--limit", type=int, default=50, metavar="N", help="rows to show; 0 for all"
     )
     listing.add_argument("--json", action="store_true", help="print every row as JSON instead")
+    writing = commands.add_parser(
+        "exploit", help="have an exploit written and proven for the CVEs that offer LPE"
+    )
+    writing.add_argument(
+        "--limit", type=positive, metavar="N", help="at most N CVEs per branch get an attempt"
+    )
+    writing.add_argument(
+        "--cve",
+        action="append",
+        default=[],
+        metavar="ID",
+        help="try only this CVE, whatever it has; repeat to name more",
+    )
     one = commands.add_parser("show", help="print a CVE with its verdicts and assessments")
     one.add_argument("cve", metavar="ID")
     one.add_argument("--branch", action="append", metavar="NAME")
     return root
+
+
+def assess(
+    config: Config, store: Store, trees: KernelTrees, cves: Sequence[str], limit: int | None
+) -> int:
+    """Triage what is open; return how many CVEs could not be assessed."""
+    job = analysis.Job(
+        analysis=config.analysis,
+        backend=backend(config),
+        runs=config.data_dir / "runs",
+        store=store,
+        trees=trees,
+        cves=cves,
+        limit=limit,
+    )
+    return analysis.run(job)
+
+
+def try_exploits(
+    config: Config, store: Store, trees: KernelTrees, cves: Sequence[str], limit: int | None
+) -> int:
+    """Have an exploit written for what offers LPE; return how many attempts failed."""
+    runner = Runner(config.data_dir / "runner")
+    toolchain = Toolchain(config.data_dir / "toolchain")
+    job = exploit.Job(
+        settings=config.exploit,
+        backend=backend(config, writing=True),
+        devices=qemu.devices(config.device, config.data_dir / "android", runner, toolchain),
+        package=lambda binary: runner.package(binary, binary.with_name("exploit.apk")),
+        toolchain=toolchain,
+        runs=config.data_dir / "exploit-runs",
+        store=store,
+        trees=trees,
+        materials=config.data_dir / "exploits",
+        cves=cves,
+        limit=limit,
+    )
+    return exploit.run(job)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -271,19 +334,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             trees = KernelTrees(config.data_dir / "ack", config.kernel, store)
             update(config, store, trees)
-            if args.command != "update":
-                job = analysis.Job(
-                    analysis=config.analysis,
-                    backend=lambda worktree: ClaudeBackend(config.claude, cwd=worktree),
-                    runs=config.data_dir / "runs",
-                    store=store,
-                    trees=trees,
-                    cves=args.cve,
-                    limit=args.limit,
-                )
-                if failed := analysis.run(job):
-                    print(f"{failed} assessments failed; run again to retry them", file=sys.stderr)
-                    return 1
+            stage = try_exploits if args.command == "exploit" else assess
+            if args.command != "update" and (
+                failed := stage(config, store, trees, args.cve, args.limit)
+            ):
+                print(f"{failed} attempts failed; run again to retry them", file=sys.stderr)
+                return 1
     except (GitError, OrchletError) as error:
         print(f"lpexpert: {error}", file=sys.stderr)
         return 1

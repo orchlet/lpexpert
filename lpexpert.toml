@@ -52,9 +52,21 @@ attempts = 3
 timeout = 900
 lpe_timeout = 2400
 
+[device]
+# QEMU built for aarch64 guests, from a clone of https://gitlab.com/qemu-project/qemu
+# (`configure --target-list=aarch64-softmmu`): where qemu-system-aarch64 and qemu-img are.
+qemu = "~/qemu/build/aarch64"
+# How many releases keep a ready device on disk; each takes about 5 GB.
+labs = 3
+# The memory of the guest, in MiB.
+memory = 4096
+# The Android image a branch's kernel runs in: a build of aosp_cf_arm64_only_phone-userdebug,
+# by ACK branch. A branch that is not named here has no device and gets no exploit.
+images = { "android17-6.18-2026-09" = 17087704, "android16-6.12-2025-09" = 15581820 }
+
 [exploit]
-# How many attempts the agent gets and the seconds allowed per attempt; an LPE potential
-# in the list is what makes a CVE wait for an exploit.
+# How many tries each turn of the agent gets, and the seconds allowed per CVE, every turn
+# and run together; an LPE potential in the list is what makes a CVE wait for an exploit.
 attempts = 2
 timeout = 7200
 potentials = ["high", "medium"]

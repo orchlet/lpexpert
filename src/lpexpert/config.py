@@ -11,6 +11,7 @@ from .claude import ClaudeSettings
 from .exploit import ExploitSettings
 from .kernel import KernelSettings
 from .lore import LoreSettings
+from .qemu import DeviceSettings
 
 
 class Config(BaseModel):
@@ -22,6 +23,7 @@ class Config(BaseModel):
     lore: LoreSettings = LoreSettings()
     analysis: AnalysisSettings = AnalysisSettings()
     exploit: ExploitSettings = ExploitSettings()
+    device: DeviceSettings = DeviceSettings()
 
 
 def load_config(path: str | PathLike[str]) -> Config:

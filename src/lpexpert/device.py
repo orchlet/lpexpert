@@ -9,6 +9,7 @@ RUN_SECONDS = 60
 # The package of the runner app and the two secrets an exploit can prove itself with.
 PACKAGE = "io.lpexpert.runner"
 ROOT_TOKEN = f"/data/user/0/{PACKAGE}/files/root-token"
+# The app's own by owner and mode, labelled by the device as a type only other domains read.
 ESCAPED_TOKEN = "/data/local/tmp/lpx/escaped-token"
 
 
@@ -35,6 +36,7 @@ class Device(Protocol):
     starting from a clean state.
     """
 
+    def describe(self) -> str: ...
     def boot(self) -> None: ...
     def run(self, apk: Path) -> Run: ...
     def close(self) -> None: ...
