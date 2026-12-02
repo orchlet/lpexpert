@@ -9,6 +9,7 @@ from lpexpert.store import (
     UNCERTAIN,
     Announcement,
     Evidence,
+    Exploit,
     Fix,
     Judgment,
     LpeFindings,
@@ -151,6 +152,46 @@ class StoreTests(unittest.TestCase):
             )
         )
         self.assertEqual(self.store.unassessed("branch-a"), [])
+
+    def test_a_cve_waits_for_an_exploit_until_one_was_tried_on_it(self):
+        high, low = announcement("CVE-2026-0001"), announcement("CVE-2026-0002")
+        self.store.save_announcements([high, low])
+        for record in (high, low):
+            self.store.save_verdict(verdict(record.id, "branch-a", AFFECTED))
+        self.store.save_lpe(
+            LpeRecord(
+                high.id,
+                "branch-a",
+                "branch-r1",
+                LpeFindings("high", "e", "none", [], []),
+                None,
+                "t",
+            )
+        )
+        self.store.save_lpe(
+            LpeRecord(
+                low.id,
+                "branch-a",
+                "branch-r1",
+                LpeFindings("low", "hard", "none", [], []),
+                None,
+                "t",
+            )
+        )
+        self.assertEqual(self.store.awaiting_exploit("branch-a", ("high", "medium")), [high.id])
+        self.assertEqual(
+            self.store.awaiting_exploit("branch-a", ("low", "medium", "high")), [high.id, low.id]
+        )
+        tried = Exploit(
+            high.id, "branch-a", "branch-r1", "none", 3, "No way in.", "a/source", "session", "t"
+        )
+        self.store.save_exploit(tried)
+        self.assertEqual(self.store.awaiting_exploit("branch-a", ("high", "medium")), [])
+        self.assertEqual(self.store.exploits("branch-a"), {high.id: tried})
+        self.assertEqual(self.store.exploits("branch-b"), {})
+        proven = replace(tried, outcome="root", runs=5)
+        self.store.save_exploit(proven)
+        self.assertEqual(self.store.exploits("branch-a"), {high.id: proven})
 
     def test_releases_are_kept_per_branch_oldest_first_and_follow_the_list(self):
         second = Release("branch-a_r2", "2026-11-02", "a" * 40, 1002)

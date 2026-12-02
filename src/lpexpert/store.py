@@ -14,6 +14,7 @@ type Status = Literal["affected", "not_affected", "uncertain"]
 type Reason = Literal["fixed", "not_introduced", "config_disabled", "not_arm64", "other"]
 type Confidence = Literal["high", "medium", "low"]
 type Potential = Literal["high", "medium", "low", "none", "unknown"]
+type Outcome = Literal["root", "escaped", "none"]
 
 AFFECTED: Status = "affected"
 NOT_AFFECTED: Status = "not_affected"
@@ -129,6 +130,25 @@ class LpeRecord:
 
 
 @dataclass(frozen=True)
+class Exploit:
+    """What became of writing an exploit for a CVE on the last affected release of a branch.
+
+    ``outcome`` is the most a run proved on the device: uid 0, or that and leaving the
+    SELinux domain of an app. ``none`` is a crash at most.
+    """
+
+    cve_id: str
+    branch: str
+    revision: str
+    outcome: Outcome
+    runs: int
+    summary: str
+    source: str
+    session_id: str | None
+    created_at: str
+
+
+@dataclass(frozen=True)
 class ReportRow:
     """One CVE on one branch, as the report lists it."""
 
@@ -140,6 +160,7 @@ class ReportRow:
     potential: Potential | None
     last_affected: str | None
     fixed: str | None
+    outcome: Outcome | None
 
 
 SCHEMA = """
@@ -201,6 +222,18 @@ CREATE TABLE IF NOT EXISTS lpe (
     preconditions TEXT NOT NULL,
     mitigations TEXT NOT NULL,
     evidence TEXT NOT NULL,
+    session_id TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (cve_id, branch)
+);
+CREATE TABLE IF NOT EXISTS exploit (
+    cve_id TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    revision TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    runs INTEGER NOT NULL,
+    summary TEXT NOT NULL,
+    source TEXT NOT NULL,
     session_id TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (cve_id, branch)
@@ -303,6 +336,21 @@ def _verdict(row: tuple[object, ...]) -> VerdictRecord:
     )
 
 
+def _exploit(row: tuple[object, ...]) -> Exploit:
+    cve_id, branch, revision, outcome, runs, summary, source, session, at = row
+    return Exploit(
+        cast(str, cve_id),
+        cast(str, branch),
+        cast(str, revision),
+        cast(Outcome, outcome),
+        int(cast(int, runs)),
+        cast(str, summary),
+        cast(str, source),
+        cast(str | None, session),
+        cast(str, at),
+    )
+
+
 def _lpe(row: tuple[object, ...]) -> LpeRecord:
     (
         cve_id,
@@ -332,7 +380,7 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "3"
+SCHEMA_VERSION = "4"
 
 
 def number(tag: str) -> int:
@@ -546,6 +594,54 @@ class Store:
                 ),
             )
 
+    def exploits(self, branch: str) -> dict[str, Exploit]:
+        """The exploits written for ``branch``, by CVE."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT cve_id, branch, revision, outcome, runs, summary, source, session_id,"
+                " created_at FROM exploit WHERE branch = ?",
+                (branch,),
+            ).fetchall()
+        return {cast(str, row[0]): _exploit(tuple(row)) for row in rows}
+
+    def save_exploit(self, record: Exploit) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO exploit (cve_id, branch, revision, outcome, runs, summary, source,"
+                " session_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(cve_id, branch) DO UPDATE SET revision = excluded.revision,"
+                " outcome = excluded.outcome, runs = excluded.runs, summary = excluded.summary,"
+                " source = excluded.source, session_id = excluded.session_id,"
+                " created_at = excluded.created_at",
+                (
+                    record.cve_id,
+                    record.branch,
+                    record.revision,
+                    record.outcome,
+                    record.runs,
+                    record.summary,
+                    record.source,
+                    record.session_id,
+                    record.created_at,
+                ),
+            )
+
+    def awaiting_exploit(self, branch: str, potentials: Sequence[Potential]) -> list[str]:
+        """The CVEs whose verdict on ``branch`` is affected and assessed at one of
+        ``potentials``, and that have no exploit, newest first."""
+        marks = ", ".join("?" for _ in potentials)
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT c.id FROM cve c JOIN verdict v ON v.cve_id = c.id "
+                "JOIN lpe l ON l.cve_id = c.id AND l.branch = v.branch "
+                "WHERE v.branch = ? AND v.cve_digest = c.digest AND v.status = 'affected' "
+                f"AND l.potential IN ({marks}) AND NOT EXISTS ("
+                "SELECT 1 FROM exploit e WHERE e.cve_id = c.id AND e.branch = v.branch) "
+                "ORDER BY c.date DESC, c.id",
+                (branch, *potentials),
+            ).fetchall()
+        return [cast(str, row[0]) for row in rows]
+
     def pending(self, branch: str) -> list[Announcement]:
         """Announcements without a verdict for ``branch`` that matches their current record,
         newest first."""
@@ -650,9 +746,10 @@ class Store:
         with self._connect() as db:
             rows = db.execute(
                 "SELECT v.cve_id, c.title, v.branch, v.status, v.summary, l.potential, "
-                "v.last_affected, v.fixed "
+                "v.last_affected, v.fixed, e.outcome "
                 "FROM verdict v JOIN cve c ON c.id = v.cve_id "
                 "LEFT JOIN lpe l ON l.cve_id = v.cve_id AND l.branch = v.branch "
+                "LEFT JOIN exploit e ON e.cve_id = v.cve_id AND e.branch = v.branch "
                 "WHERE v.cve_digest = c.digest AND c.rejected = 0 "
                 f"AND v.status IN ('affected', 'uncertain') "
                 f"AND v.branch IN ({marks}) ORDER BY c.date DESC, v.cve_id, v.branch",
@@ -668,8 +765,9 @@ class Store:
                 cast(Potential | None, potential),
                 cast(str | None, last_affected),
                 cast(str | None, fixed),
+                cast(Outcome | None, outcome),
             )
-            for cve_id, title, branch, status, summary, potential, last_affected, fixed in rows
+            for cve_id, title, branch, status, summary, potential, last_affected, fixed, outcome in rows
         ]
 
     def counts(self, branches: Sequence[str]) -> dict[tuple[str, str], int]:

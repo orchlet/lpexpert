@@ -367,6 +367,7 @@ it. A connection is opened per call, so any thread may use the store.
 | `cve` | CVE | The latest announcement wins. `digest` is the SHA-256 of that announcement. |
 | `verdict` | CVE and branch | Current only while `cve_digest` equals the CVE's `digest`. |
 | `lpe` | affected CVE and branch | Dropped whenever its verdict is written again. |
+| `exploit` | CVE and branch | Written when an exploit was tried, never dropped with the verdict. |
 | `backport` | Named commit and a commit that names it | Built from the ACK clone, see *Kernel trees*. |
 | `sync` | name | Bookkeeping: the last mirror head, the indexed tip of each branch, the schema version. |
 

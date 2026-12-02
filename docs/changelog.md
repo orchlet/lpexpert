@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-02
 
+- Keep what became of an exploit for a CVE on a branch: the release it was tried on, the most
+  a run proved, the runs it took, and where its source is.
 - Plan the rest before building it: judge whether a branch was ever affected and name its
   last affected release, run the exploit against the official image of that release in
   QEMU, and take the Android image from public prebuilt parts instead of building it.
