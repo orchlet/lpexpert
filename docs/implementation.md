@@ -111,6 +111,17 @@ image on the kernel of a GKI release, in QEMU.
   particular piece of hardware has nothing to run against; one in the core kernel meets the
   kernel of the release, with the same configuration and the same SELinux policy as a
   userdebug Cuttlefish.
+- **How fast the emulation is.** The user asked whether TCG is too slow for a race. Measured
+  in the guest of `android16-6.12-2025-09_r40` on 2026-12-03, each call alone in a loop:
+  `getpid` 23 to 31 µs, `open` and `close` of `/proc/self/status` 255 to 282 µs, a page fault
+  26 to 44 µs, `fork` with `exit` 7.7 to 9.7 ms, a thread waking another through a socket
+  460 to 825 µs for the round trip, and a store of one vCPU seen by another in 0.12 µs. The
+  vCPUs run in parallel, so a race between two threads is one; everything else is ten to a
+  hundred times slower than on a phone, which leaves a window measured in instructions as it
+  is, stretches one measured in time by as much, and makes every try take longer. A QEMU
+  built for release, with the highest optimization and link-time optimization, ran the same
+  within the noise of the host, a virtual machine on a laptop. The build stays as the user
+  built it; what an agent needs to know of the speed is in the documents of the device.
 
 ### Exploit
 
@@ -287,6 +298,17 @@ image on the kernel of a GKI release, in QEMU.
   A probe of the seven cases through the real CLI (read, make, revise, a revision refused for
   staleness, one refused for its place, a path out of the tree) had each answered as meant,
   in 84 seconds for $0.18.
+
+  **The first documents of a device** were written by hand on 2026-12-03 from probes of the
+  labs, not by agents, so that the first agent on a device does not spend its round finding
+  what a program of a minute shows: for `android16-6.12-2025-09_r40` and for
+  `android17-6.18-2026-09_r13`, what the app, the shell user and root may do (every path of
+  `/dev` opened by each, the sockets, the calls, the files), how the kernel is built and
+  where it lies (what the configuration means, KASAN built in and idle without MTE, the
+  linear map not randomized, the slab caches), and what the test bed gives away with how fast
+  it runs. The probes are scratch and not part of lpexpert; an agent that finds a document
+  wrong revises it, and the prompts name the directory of the device. An agent on another
+  release of the same branch is told of these, to check in a run whatever it leans on.
 - **Documents are checked.** After an agent's last word, lpexpert looks for its document. A
   last word without it gets the same session back with a message saying so, up to three
   times; a message that is not the JSON object asked for gets the same, with what was wrong.

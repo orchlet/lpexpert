@@ -4,6 +4,14 @@ Newest first.
 
 ## 2026-12-03
 
+- Write the first documents of two devices into the knowledge, `android16-6.12-2025-09_r40`
+  and `android17-6.18-2026-09_r13`: what the app, the shell user and root may do, how the
+  kernel is built and where it lies in memory, and what the test bed gives away with how
+  fast it runs. They were measured on the labs rather than learned by agents, so that the
+  first agent on a device starts with them: every path of `/dev` opened by each user, the
+  sockets and the calls, the switches of the configuration and what they mean, KASAN built in
+  and idle on a CPU without MTE, the slab caches, and what a syscall, a page fault, a context
+  switch and a fork cost under TCG.
 - Give the exploit agent the tools of a developer. Its shell refuses nothing inside the
   sandbox, as the user asked, and it is lent the compiler of the host's, read-only, to check
   what it wrote before a run. Rules on what a shell may run cost more than they kept: two
