@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-03
 
+- Make 900 seconds the default turn limit of the exploit stage, the value every real run of
+  the rounds was made with; 1800 was never run. In six real rounds the first turn always ran
+  into the cut in one long think, and the agent took a minute or two to think again and go
+  on, so a cut cost 35 to 800 seconds and a longer limit would not have brought the first run
+  sooner.
+
 - Tell the first round of a CVE how to word its searches: with `exploit`, then `github`, and
   again in other words when a query brings back nothing but the databases that repeat the
   description. The first round that searched first wrote that nothing was published for its

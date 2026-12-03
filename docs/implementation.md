@@ -253,6 +253,14 @@ image on the kernel of a GKI release, in QEMU.
   fresh session (174k output tokens) to the same end. With turns cut at 30 minutes, the first
   turn was cut with nothing written, and the agent wrote its first exploit 73 seconds into
   the next.
+- **The turn limit** is 900 seconds, the value every real run of the rounds was made with
+  (CVE-2026-64560 and CVE-2026-98260 on `android16-6.12-2025-09`, at `xhigh`); 1800 was
+  never run. The first turn of all six rounds ran into the cut, each time in one long
+  think, and so did six turns of the nine reviews: the model answers in thinks of 1 to 13
+  minutes. After a cut the agent thought again for a minute or two and went on, so a cut
+  cost 35 to 800 seconds of thinking and nothing else, and a round lost 8 to 22 per cent of
+  its time to its first turn. A longer limit would have let that first think finish, at the
+  same wall-clock, since the first run came 1 to 4 minutes after the cut either way.
 - **Order.** What every branch will do is settled before the first device boots: a CVE named
   with `--cve` is taken on each branch it was ever affected on, whatever its LPE potential,
   and the run stops at once when it lacks a verdict or an LPE assessment on one of them. The
@@ -384,7 +392,7 @@ one machine can run.
 | `rounds` | `3` | Times the exploit agent is started for a CVE on a branch; a round that is started again after its agent failed is not another round |
 | `attempts` | `2` | Times an agent that failed is started from scratch in its step, the first included |
 | `timeout` | `3600` | Seconds of work for one step: a round of the exploit agent, an evaluation, or a reflection. Asking again for a document comes after it |
-| `turn` | `1800` | Seconds a turn may take before it is cut |
+| `turn` | `900` | Seconds a turn may take before it is cut |
 | `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
 
 Exploitations run one at a time, so there is no concurrency to set.

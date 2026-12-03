@@ -76,5 +76,5 @@ images = { "android17-6.18-2026-09" = 17087704, "android16-6.12-2025-09" = 15581
 rounds = 3
 attempts = 2
 timeout = 3600
-turn = 1800
+turn = 900
 potentials = ["high", "medium"]
