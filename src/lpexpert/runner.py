@@ -134,8 +134,12 @@ class Runner:
             unzip(archive, unpacking)
             archive.unlink()
             unpacking.replace(self.sdk / where)
-        if not (self.home / "base.apk").is_file():
+        # The template is built once, and again when what it is built from changes.
+        digest = hashlib.sha256((MANIFEST + APP).encode()).hexdigest()
+        stamp = self.home / "base.sha256"
+        if not stamp.is_file() or stamp.read_text() != digest:
             self._template()
+            stamp.write_text(digest)
         if not (self.home / "key.pk8").is_file():
             self._key()
 

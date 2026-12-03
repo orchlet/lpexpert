@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-03
 
+- Build the runner's template APK again when the manifest or the app's code changes. It was
+  built once and kept whatever the manifest said later: a permission added to the manifest
+  reached no device while the old template stood. A stamp with the digest of what it is
+  built from stands beside it.
 - Let agents revise the knowledge through a tool that takes a hash and a diff: the revision
   is applied only while the document still has the hash the agent read, so that two agents
   revising one document cannot lose each other's work. The user asked for this for the

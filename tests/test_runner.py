@@ -2,9 +2,19 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from lpexpert.archives import unzip
-from lpexpert.runner import APP, LIBRARY, MANIFEST, OUTPUT, PACKAGE
+from lpexpert.runner import (
+    APP,
+    LIBRARY,
+    MANIFEST,
+    OUTPUT,
+    PACKAGE,
+    PLATFORM,
+    TOOLS,
+    Runner,
+)
 
 
 class RunnerTests(unittest.TestCase):
@@ -32,6 +42,29 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(files, ["aapt2", "lib/apksigner.jar"])
             self.assertEqual((root / "sdk" / "aapt2").stat().st_mode & 0o777, 0o755)
             self.assertEqual((root / "sdk" / "lib" / "apksigner.jar").stat().st_mode & 0o777, 0o644)
+
+    def test_the_template_is_built_once_and_again_when_what_it_is_built_from_changes(self):
+        # A permission added to the manifest reached no device while an old template stood.
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(Runner, "_template", autospec=True) as template,
+            patch.object(Runner, "_key", autospec=True),
+        ):
+            home = Path(directory)
+            (home / "sdk" / TOOLS[2]).mkdir(parents=True)
+            (home / "sdk" / PLATFORM[2]).mkdir(parents=True)
+
+            def template_of(runner: Runner) -> None:
+                (runner.home / "base.apk").write_bytes(b"apk")
+
+            template.side_effect = template_of
+            runner = Runner(home)
+            runner.prepare()
+            runner.prepare()
+            self.assertEqual(template.call_count, 1)
+            (home / "base.sha256").write_text("the digest of other sources")
+            runner.prepare()
+            self.assertEqual(template.call_count, 2)
 
     def test_the_app_has_no_permissions_and_starts_the_library_it_ships(self):
         self.assertNotIn("uses-permission", MANIFEST)
