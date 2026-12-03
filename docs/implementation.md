@@ -272,14 +272,15 @@ image on the kernel of a GKI release, in QEMU.
   is in bits, an integer goes by its width and signedness (a GKI build calls its integer
   types `DW_ATE_unsigned_8` and the like), and a type that the BTF defines twice alike is
   listed once: the BTF of a GKI kernel has 165 such. The device makes the listing once per
-  lab, `<data_dir>/android/lab/<tag>/types.h` (3.8 MB in 119,000 lines for
-  `android16-6.12-2025-09_r35`, in 0.4 seconds), and every agent of a CVE finds it as
-  `lpx/types.h`. No tool on the host reads a raw BTF blob (`bpftool` has no package, pahole
-  needs an ELF file, and the package PyPI has is a toy), and from the source an agent
-  counts offsets by hand: the reflection on the second round of CVE-2026-43499 found three
-  offsets of `task_struct` wrong in the part of the exploit that had never run. The prompt
-  says that the listing is to search in, how (`sed -n '/^struct task_struct {/,/^};/p'
-  lpx/types.h`), and that it is no header to include.
+  lab, `<data_dir>/android/lab/<tag>/types.h` (4.4 MB in 120,000 lines for
+  `android16-6.12-2025-09_r35`, in 0.5 seconds), and every agent of a CVE finds it as
+  `lpx/types.h`. The bytes cut from the image of r35 are those its guest shows as
+  `/sys/kernel/btf/vmlinux`, compared once. No tool on the host reads a raw BTF blob
+  (`bpftool` has no package, pahole needs an ELF file, and the package PyPI has is a toy),
+  and from the source an agent counts offsets by hand: the reflection on the second round of
+  CVE-2026-43499 found three offsets of `task_struct` wrong in the part of the exploit that
+  had never run. The prompt says that the listing is to search in, how (`sed -n '/^struct
+  task_struct {/,/^};/p' lpx/types.h`), and that it is not a header to include.
 - **Order.** What every branch will do is settled before the first device boots: a CVE named
   with `--cve` is taken on each branch it was ever affected on, whatever its LPE potential,
   and the run stops at once when it lacks a verdict or an LPE assessment on one of them. The
