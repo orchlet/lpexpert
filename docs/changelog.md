@@ -4,6 +4,14 @@ Newest first.
 
 ## 2026-12-03
 
+- Send no agent to a public exploit of the CVE it works on. The first round had searched the
+  CVE's id with `exploit`, and every agent could read a proof of concept so long as it copied
+  none; the user wants the agents to have general knowledge, not the answer. The college now
+  starts with eleven documents written by hand from four public Android exploits, general
+  only, with an index; the first round reads it before the tree, and the three prompts say
+  that an exploit or a proof of concept of the CVE at hand is left unread. An evaluator's
+  document for the college is told so far as the idea goes: no offsets, counts or turns, no
+  number of the CVE, no address of the web.
 - Let the exploit agent run the exploit as the shell user while it develops, and judge only
   what a run as an app proves. The user asked for it: the exploit is easier to build where
   there is room to look around, and is to be shown to work as an app at the end. A turn ended

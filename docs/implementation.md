@@ -122,10 +122,11 @@ image on the kernel of a GKI release, in QEMU.
   shell. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
      of the rounds before, the reflection on the last one, a copy of the exploit college, and
-     the web. The first round of a CVE is told to search the web before it reads the tree,
-     one query at a time, for what is written about the CVE, for exploits of bugs like it,
-     and for how an app on Android has taken a kernel bug to root, and to write what it
-     finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after it read.
+     the web. The first round of a CVE is told to read the college before all else and then
+     the web, one query at a time, for what is written about the bug itself, for how bugs
+     like it were exploited elsewhere, and for what an app on Android may do, and to write
+     what it finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after
+     it read.
      It writes C files under `exploit/` and ends a turn with `{"run": true}`; lpexpert
      compiles every `.c` file there into one static aarch64 executable linked with bionic, has
      the device run it, and resumes the session with what the exploit printed, how it ended,
@@ -173,21 +174,19 @@ image on the kernel of a GKI release, in QEMU.
   evaluator says how far the exploit gets without it; the reflection is to look for where an
   app would get an address.
 - **The web.** The three agents get the CLI's `WebSearch` and `WebFetch`, which the CLI refuses
-  in the mode that never asks unless a rule lets them through. The prompt forbids copying an
-  exploit for the CVE that someone else wrote, and asks the account to name what it read. The
-  exploit agents had the tools and never searched: three real rounds, told to search early in
-  the third, each ended where the tree ends, with no kernel address. So the first round of a
-  CVE is now told to search before all else (above). The search is rate-limited at the
-  endpoint: a probe that sent five queries at once had four refused with `too_many_requests`,
-  and the prompt says to send one at a time. The same probe found, in two minutes at medium
-  effort, a public proof of concept for the first real CVE and two write-ups of going from
-  `untrusted_app` to root, which is what its three rounds had lacked. The first round that
-  searched first, on CVE-2026-98260, stopped at the databases that repeat the description and
-  wrote that nothing was published; an evaluator's first query for the same CVE, with
-  `exploit` in it, brought a public proof of concept on GitHub. The prompt names the words to
-  search with and says that a query answered by databases alone is not answered. The agents that triage
-  and assess have no web tools, so that the cost of a verdict stays what was measured;
-  `[claude]` can give them any tool.
+  in the mode that never asks unless a rule lets them through. The prompt forbids reading an
+  exploit or a proof of concept of the CVE at hand, in code or in a write-up, and asks the
+  account to name what was read. The exploit agents had the tools and never searched: three
+  real rounds, told to search early in the third, each ended where the tree ends, with no
+  kernel address; so the first round of a CVE was told to search before all else, with the
+  CVE's id and `exploit`, and read a public proof of concept so long as it copied none. The
+  user drew the line elsewhere: the agents are to have general knowledge, which the college
+  holds, and not the answer, so since 2026-12-03 the first round reads the college before
+  all else and the web for the bug only. The search is rate-limited at the endpoint: a probe
+  that sent five queries at once had four refused with `too_many_requests`, and the prompt
+  says to send one at a time. It also says that a query answered by databases alone is not
+  answered. The agents that triage and assess have no web tools, so that the cost of a verdict
+  stays what was measured; `[claude]` can give them any tool.
 - **Documents.** Every agent writes its analysis into markdown and keeps its last message to
   one JSON object, since the output of a turn is limited.
 
@@ -198,7 +197,7 @@ image on the kernel of a GKI release, in QEMU.
   | `notes/round-N/EVALUATION.md` | the evaluator | Whether the success is real, and why |
   | `notes/round-N/REFLECTION.md` | the reflection | What was done poorly, what was not explored: the feedback for the next round, or why the CVE cannot be exploited |
   | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit college, when the success is real and the college lacks it |
-  | `notes/round-1/RESEARCH.md` | the exploit agent of the first round | What the web has on the CVE and on how bugs like it were exploited, each source with its address |
+  | `notes/round-1/RESEARCH.md` | the exploit agent of the first round | What the web has on the bug and on how bugs like it were exploited elsewhere, each source with its address; no exploit or proof of concept of the CVE |
   | `college/*.md` | lpexpert, read-only | A copy of the exploit college, made anew before every step |
   | `lpx/System.map`, `lpx/gki.config`, `lpx/types.h` | lpexpert, read-only | The kernel's symbol table, configuration, and types as its compiler laid them out, put there again before every step |
 
@@ -206,9 +205,14 @@ image on the kernel of a GKI release, in QEMU.
   "summary"}`; the evaluator's `{"success": true | false, "summary", "ideas":
   ["<name>.md", ...]}`; the reflection's `{"again": true | false, "summary"}`.
 - **The exploit college.** `<data_dir>/exp-college` holds one markdown document per general,
-  reusable way of exploiting ACK kernels; it is created when it does not exist. An evaluator
+  reusable way of exploiting ACK kernels, and `index.md`, which the prompts name; it is
+  created when it does not exist. Its first eleven documents were written by hand on
+  2026-12-03 from four public Android exploits the user pointed at, which no agent is told
+  of: general ways only, with no CVE, no repository and no address in them. An evaluator
   that believes a success asks whether the college describes the way the exploit works and,
-  where it does not, writes a document under `notes/round-N/ideas/` and names it in `ideas`.
+  where it does not, writes a document under `notes/round-N/ideas/` and names it in `ideas`;
+  it is told to tell the idea and no more of the exploit than shows it, since the steps from
+  this bug to the secrets are the answer to the CVE, which may be asked of another agent yet.
   lpexpert checks that every document named is written, as it checks the evaluator's own, and
   copies the documents into the college itself: no agent writes there. One whose name is
   taken in the college is kept under the next free name of its stem. The ideas of an exploit

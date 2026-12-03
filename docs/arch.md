@@ -197,8 +197,11 @@ scratch, at most `attempts` times. A turn that runs out of time is cut and the s
 on from there.
 
 The exploit college, `<data_dir>/exp-college`, holds general, reusable ways of exploiting
-ACK kernels, one markdown document per idea, each written by an evaluator that saw an idea
-used. The prompt of every agent names it as a reference.
+ACK kernels, one markdown document per idea and an index that says in which order to read
+them. Some are written by hand, from what public exploits show; some are written by an
+evaluator that saw an idea used, told so far as the idea goes and no further, so that no
+document gives away the answer to a CVE. The prompt of every agent names it, and every agent
+reads it before it plans.
 
 The agent that writes works from an attacker's position. The exploit runs as an ordinary app,
 `untrusted_app`, with no permissions and nothing else, and everything has to come from there:
@@ -207,11 +210,13 @@ on a test device, an app or an adb shell. The agent may also run it as the shell
 2000, while it develops, to see what the kernel and the system give to code with room to look
 around. That is a development aid and proves nothing: only what a run as an app proves is
 judged. What the attacker knows beforehand is the kernel's
-source, symbol table, configuration, and how its compiler laid out its types, and what the
-web says about the bug; what an app can see and do on the device it learns by running code
-there. The agents may search the web
-but may not copy an exploit someone else wrote; the first round of a CVE searches it before
-it reads the tree and keeps what it finds in `notes/round-1/RESEARCH.md`. The test bed gives what a device keeps: every
+source, symbol table, configuration, and how its compiler laid out its types, the general ways
+of the exploit college, and what the web says about the bug; what an app can see and do on the
+device it learns by running code there. The agents may search the web for what is known about
+the bug and for the general ways of exploiting kernels, and may not read an exploit or a proof
+of concept of the CVE at hand, not even to compare with: the exploit is the answer this work
+is to find. The first round of a CVE reads the college before the tree and keeps what the web
+has on the bug in `notes/round-1/RESEARCH.md`. The test bed gives what a device keeps: every
 run starts from one snapshot, so KASLR's slide is the same in every run, and the report of a
 run shows the kernel log, where an oops prints addresses. The three prompts say so, and that
 an exploit with an address taken from a report is no success: it has not got past KASLR by
