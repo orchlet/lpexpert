@@ -24,9 +24,12 @@ type PermissionMode = Literal[
 # command from writing inside them: `git log --output=<file>` does, and relies on nothing.
 # The CLI also keeps a memory of its own, one for all worktrees of a repository: what one
 # agent notes there, the next one starts from.
+# Of the rest of the host the sandbox shows the working directory's chain of directories and
+# `/tmp`, read-only, where whatever else runs there leaves its files: a probe found the notes
+# of a CVE's earlier rounds in it. A working directory under `/tmp` stays whole.
 SANDBOX = json.dumps(
     {
-        "sandbox": {"enabled": True},
+        "sandbox": {"enabled": True, "filesystem": {"denyRead": ["/tmp"]}},
         "permissions": {"blockReadsOutsideWorkingDirectories": True},
         "autoMemoryEnabled": False,
     }
@@ -76,6 +79,8 @@ class ClaudeSettings(BaseModel):
     transcripts: StrictBool = False
     extra_args: tuple[str, ...] = ()
     mcp: tuple[McpServer, ...] = ()
+    # Directories the sandbox lets nothing be written to, whatever else it allows.
+    readonly: tuple[Path, ...] = ()
 
 
 # The CLI's own tools for the web. They are refused unless a rule lets them through.
@@ -129,6 +134,33 @@ def writing(settings: ClaudeSettings, *directories: Path) -> ClaudeSettings:
             "tools": (*settings.tools, "Write", "Edit"),
             "allowed_tools": (*settings.allowed_tools, *within),
             "transcripts": True,
+        }
+    )
+
+
+def _sandbox(readonly: tuple[Path, ...]) -> str:
+    """The settings of the sandbox, with ``readonly`` denied to every write."""
+    settings: dict[str, Any] = json.loads(SANDBOX)
+    if readonly:
+        settings["sandbox"]["filesystem"]["denyWrite"] = [str(path) for path in readonly]
+    return json.dumps(settings)
+
+
+def unrestricted(settings: ClaudeSettings) -> ClaudeSettings:
+    """The settings of an agent whose shell refuses nothing inside the sandbox, as the user
+    asked of the agent that writes an exploit: every program is its own. The sandbox stays
+    what it is: no network, and of the host nothing read or written outside the working
+    directories but what is lent, `/tmp` included in what is not read."""
+    return settings.model_copy(update={"allowed_tools": (*settings.allowed_tools, "Bash")})
+
+
+def lent(settings: ClaudeSettings, directory: Path) -> ClaudeSettings:
+    """The settings of an agent that may also read ``directory``, a directory of the host's:
+    the sandbox is given it, and nothing is written there."""
+    return settings.model_copy(
+        update={
+            "extra_args": (*settings.extra_args, "--add-dir", str(directory)),
+            "readonly": (*settings.readonly, directory),
         }
     )
 
@@ -251,7 +283,7 @@ class ClaudeBackend(AgentBackend):
         if settings.allowed_tools:
             command += ["--allowedTools", *settings.allowed_tools]
         if settings.sandbox:
-            command += ["--settings", SANDBOX]
+            command += ["--settings", _sandbox(settings.readonly)]
         if not settings.transcripts:
             # Each session's transcript is about half a megabyte; keep them only on request.
             command.append("--no-session-persistence")

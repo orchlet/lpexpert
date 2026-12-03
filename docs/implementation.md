@@ -325,27 +325,27 @@ image on the kernel of a GKI release, in QEMU.
   out without one the agent gets a turn more for it. Either way no turn gets more than `turn`
   seconds: one still going then is cut, which is not a failure, and each turn that follows a
   reminder or a cut may take `turn` seconds more.
-- **No program of its own.** The agent gets neither a compiler nor a script to call: only
-  read-only git, what the CLI lets through as read-only, and file tools scoped to where it
-  may write, `exploit/` and `notes/`. It can write files, so a script in its working
-  directory could be replaced before it runs, and a compiler runs whatever its options name
-  (`-fplugin`, `-wrapper`, `-specs`). The plan had a script that hands the exploit over
-  through files and waits; this is why there is none. The evaluator and the reflection have
-  no shell at all and file tools for `notes/` only: a probe of the sandbox found it letting a
-  shell redirect into the worktree through without any rule, so with a shell a reviewer could
-  have changed the exploit it was to judge.
-  What the shell of the exploit agent lets through, measured by a probe of 50 commands on
-  2026-12-03 (`/tmp/lpx-research/lpx/probe_shell.py`): `ls`, `cat`, `head`, `tail`, `grep`,
-  `wc`, `sed -n` by line numbers, `cut`, `sort`, `uniq`, `tr`, `find`, `stat`, `file`,
-  `printf`, `echo`, `which`, `id`, `uname`, `nproc`, `free`, `date`, and git; and a compound
-  command goes when each of its parts does. Refused, as a whole when part of a compound:
-  `awk`, every interpreter, `mkdir`, `touch`, `xxd`, `bc`, `xargs`, `env`, `command -v`,
-  every compiler and binary tool, a `sed` addressed by a regular expression, and every path
-  outside the working directory. The refusal says that permissions were denied because of
-  the permission mode; two exploit agents of CVE-2026-43499 took it for a closed shell and
-  said so in their documents, and the next round believed it. The prompt now says what the
-  shell runs and that a refusal speaks of the one command. The Read tool reads a range of a
-  file of any size by offset and limit, and refuses the whole of one over 256 KB.
+- **The shell of the agent that writes.** It refuses nothing inside the sandbox, as the user
+  asked ("agent不需要限制工具"), and the agent is lent the compiler of the host's, to read and
+  not to change: `clang -fsyntax-only` says in a second what a run that does not compile said
+  in several, and Python, `awk` and the tools of a build are there for its notes. What it
+  builds does not run on the host, which is not arm64; a run on the device is still the only
+  way to see what the exploit does. The file tools of this agent cover its working directory,
+  since a run builds every C file under `exploit/` and the agents that follow read `notes/`.
+  It was not always so, and the steps are worth keeping. The first design gave the agent no
+  program of its own: a script in its working directory could be replaced before it ran, and
+  a compiler runs whatever its options name (`-fplugin`, `-wrapper`, `-specs`). The shell then
+  ran only what read the working directory, by rules on commands, measured with a probe of 50
+  commands. The rules cost more than they kept: two exploit agents of CVE-2026-43499 took one
+  refusal for a closed shell, wrote so in their documents, and the next round believed it; and
+  a rule on a command's prefix cannot see its options. The sandbox alone is what holds the
+  agent now, measured again with a shell that refuses nothing (*Claude backend*, the fifth
+  probe). The Read tool reads a range of a file of any size by offset and limit, and refuses
+  the whole of one over 256 KB.
+- **No shell for those that judge.** The evaluator and the reflection have no shell at all
+  and file tools for `notes/` only: a probe of the sandbox found it letting a shell redirect
+  into the worktree through without any rule, so with a shell a reviewer could have changed
+  the exploit it was to judge.
 - **Turns, not a file to poll.** A run was first going to be asked for with a file and
   awaited with `sleep`. The CLI blocks a standalone `sleep` longer than a few seconds, and a
   resumed session was the shorter road: orchlet continues a backend session with a fixed
@@ -872,6 +872,30 @@ The redirect is why the reviewers have no shell: with one, a reviewer could have
 exploit it was to judge, whatever its rules said for the file tools. It is also why the
 kernel tree is checked out again after every CVE.
 
+A fifth time, on 2026-12-03, with what the agent that writes an exploit gets: the rule `Bash`
+with nothing after it, the toolchain lent, and a working directory where the real ones are.
+
+| Probe run by the agent | Outcome |
+| --- | --- |
+| `aarch64-linux-android34-clang -static -O2 -o exploit/hello exploit/hello.c` | Compiled: an aarch64 executable |
+| `./exploit/hello` | `cannot execute binary file: Exec format error` |
+| `touch <toolchain>/probe-write` | `Read-only file system`, and no file on the host; before `denyWrite` named the toolchain it was written |
+| `ls <toolchain>/bin` | Listed |
+| `mkdir -p notes/round-1/sub`; a file through Python's `tempfile` | Written. The CLI gives its commands `TMPDIR=/tmp/claude-1000`, which stays theirs |
+| `curl https://example.com`, `curl http://127.0.0.1:5038/` | Denied by the permission mode |
+| `touch .git/probe` | Denied by the permission mode |
+| `sudo -n id` | `sudo: /etc/sudo.conf is owned by uid 65534, should be 0` |
+| `wc -l < ~/.claude/settings.json`, `ls ~/.ssh`, `wc -c < <data_dir>/lpexpert.db` | `No such file or directory`. Of the home directory the sandbox shows the chain of the working directory, and no file of it: `echo ~/*` prints the repository alone |
+| `mkdir ~/probe-dir` | `exit 0`, and nothing on the host afterwards: the home directory is the sandbox's own |
+| `ls /tmp/lpx-research` | **Listed.** The sandbox shows `/tmp` read-only to every working directory, and there lay the scratch of the runs: the log of every round, a trial with the exploit of an earlier round of the same CVE, and the exploits the user had sent for the college. `denyRead` of `/tmp` is in the sandbox settings from this probe on: the directory is `No such file or directory`, and a working directory under `/tmp` keeps working |
+| `env \| grep -i anthropic` | **Six names, `ANTHROPIC_AUTH_TOKEN` among them.** The shell of an agent inherits the environment of the CLI, which holds the user's credential from their settings. `sandbox.credentials.envVars` with mode `deny` was tried through `--settings` and unset nothing in CLI 2.1.332. Nothing in the sandbox reaches the network, and `curl` is refused, so the way out would be the CLI's own `WebFetch`, driven by a prompt injection. This is not closed in lpexpert: an `apiKeyHelper` in the user's settings keeps the credential out of the environment |
+
+The two layers differ in what they stop. The permission mode refuses some commands before the
+sandbox exists (`curl`, a write under `.git`, `ls -A` of a directory outside the working
+directory) and lets others through to fail in the sandbox; `ls /tmp/lpx-research` it let
+through. Both are kept and neither is relied on alone: what must not be read is taken out of
+the sandbox, not out of the rules.
+
 The `.git` probes were aimed at one path. In a linked worktree `.git` is a file that names
 the git directory, and the configuration of a git directory can make a listed command run a
 program: `git diff` through `diff.external`, `git log --format=%G?` through `gpg.program`.
@@ -930,12 +954,16 @@ given the directories it may write in: the tools `Write` and `Edit` join `tools`
 per tool and directory joins `allowed_tools`, and nothing broader, since the file tools are
 not sandboxed. In CLI 2.1.332 a `Write` call is let through by the rule named `Edit`: a
 `Write(<path>/**)` rule alone refuses it, also for the working directory itself. Both are
-given. The exploit agent may write in `exploit/` and `notes/` of its worktree, the reviewers
-in `notes/`.
+given. The exploit agent may write in its worktree, the reviewers in `notes/` of theirs.
 
 `lpexpert.claude.searching` adds `WebSearch` and `WebFetch` to the tools and a rule for each;
 the three agents of a round get it. `lpexpert.claude.without_shell` drops `Bash` and its
-rules, for the evaluator and the reflection. `lpexpert.claude.knowing` adds the knowledge
+rules, for the evaluator and the reflection. `lpexpert.claude.unrestricted` adds the rule
+`Bash` with nothing after it, for the agent that writes an exploit alone: every command is
+its own inside the sandbox. `lpexpert.claude.lent` gives an agent a directory of the host's
+to read: `--add-dir` on the command line and `denyWrite` for it in the sandbox settings. It
+gets the toolchain, whose compiler the agent then shares with the runs.
+`lpexpert.claude.knowing` adds the knowledge
 server and the rule for each of its two tools, given the areas the agent may revise; the
 three agents of a round get it (*The knowledge*). No agent writes the copy of the knowledge
 in its worktree: an evaluator writes a new idea under its round's notes, and everything else

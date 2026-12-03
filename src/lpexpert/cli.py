@@ -15,7 +15,15 @@ from rich.table import Table
 from rich.text import Text
 
 from . import analysis, exploit, lore, qemu
-from .claude import ClaudeBackend, searching, knowing, without_shell, writing
+from .claude import (
+    ClaudeBackend,
+    knowing,
+    searching,
+    unrestricted,
+    without_shell,
+    writing,
+)
+from .claude import lent as with_lent
 from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
@@ -49,7 +57,9 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
 def backend(config: Config) -> Callable[..., ClaudeBackend]:
     """The agent backend for a worktree; given directories in it, one that may also write
     there; without ``shell`` one without the read-only git commands; with ``web`` one that may
-    also search it; with ``knows``, the areas of the knowledge it may revise."""
+    also search it; with ``knows``, the areas of the knowledge it may revise; with ``free``,
+    one whose shell refuses nothing inside the sandbox; with ``lent``, directories of the
+    host's that it may read and not change."""
 
     def built(
         worktree: Path,
@@ -57,6 +67,8 @@ def backend(config: Config) -> Callable[..., ClaudeBackend]:
         shell: bool = True,
         web: bool = False,
         knows: Sequence[str] = (),
+        free: bool = False,
+        lent: Sequence[Path] = (),
     ) -> ClaudeBackend:
         settings = config.claude
         if not shell:
@@ -67,6 +79,10 @@ def backend(config: Config) -> Callable[..., ClaudeBackend]:
             settings = searching(settings)
         if knows:
             settings = knowing(settings, *knows)
+        if free:
+            settings = unrestricted(settings)
+        for directory in lent:
+            settings = with_lent(settings, directory)
         return ClaudeBackend(settings, cwd=worktree)
 
     return built

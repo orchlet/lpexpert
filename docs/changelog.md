@@ -4,6 +4,13 @@ Newest first.
 
 ## 2026-12-03
 
+- Give the exploit agent the tools of a developer. Its shell refuses nothing inside the
+  sandbox, as the user asked, and it is lent the compiler of the host's, read-only, to check
+  what it wrote before a run. Rules on what a shell may run cost more than they kept: two
+  agents took one refusal for a closed shell. The sandbox was measured again for this shell
+  and showed `/tmp` readable from every working directory, with the notes of earlier rounds
+  in it; the sandbox settings deny it now. The same probe showed the shell inheriting the
+  CLI's credential from the environment, which stays open and is written down.
 - Make the time budget of a step optional, with none by default. The user asked for it: the
   number of times an agent is started limits the work, and a budget cut rounds short. A step
   now ends with its agent's last word; a turn is still cut after `turn` seconds. Nothing ends

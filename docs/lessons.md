@@ -214,3 +214,10 @@
   editable installation points at one checkout, so a module added in a worktree was not there,
   and a server of the project's failed to start. Run a server as the file it is when it needs
   nothing else of the package.
+- A sandbox measured for one shell is not measured for a freer one. With a shell that ran
+  only what read the working directory, every probe passed; the same sandbox with a shell
+  that refuses nothing listed `/tmp`, read-only, where the runs keep their scratch: the notes
+  of earlier rounds and the public exploits the user had sent. A rule on a command hides
+  nothing and is paid by the agent, who reads one refusal as the end of its shell. Measure
+  again for every freedom an agent gains, and keep whatever an agent must not read out of
+  every place its shell can reach.

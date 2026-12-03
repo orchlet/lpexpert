@@ -19,8 +19,10 @@ from lpexpert.claude import (
     SANDBOX,
     ClaudeBackend,
     ClaudeSettings,
-    searching,
     knowing,
+    lent,
+    searching,
+    unrestricted,
     without_shell,
     writing,
 )
@@ -230,6 +232,26 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         text = replies[2]["result"]["content"][0]["text"]
         self.assertTrue(text.startswith("hash: "), text[:80])
         self.assertIn("# The exploit knowledge", text)
+
+    def test_an_agent_whose_shell_is_free_gets_the_bare_rule_and_keeps_the_sandbox(self):
+        settings = lent(unrestricted(ClaudeSettings()), Path("/host/toolchain"))
+        command = ClaudeBackend(settings, executable=self.executable).command("s", resume=False)
+        self.assertIn("Bash", command[command.index("--allowedTools") + 1 :])
+        self.assertEqual(command[command.index("--add-dir") + 1], "/host/toolchain")
+        self.assertEqual(
+            json.loads(option(command, "--settings"))["sandbox"],
+            {
+                "enabled": True,
+                "filesystem": {"denyRead": ["/tmp"], "denyWrite": ["/host/toolchain"]},
+            },
+        )
+        # With nothing lent, the sandbox is the one every agent has, and no shell is free.
+        plain = ClaudeBackend(ClaudeSettings(), executable=self.executable)
+        allowed = plain.command("s", resume=False)[
+            plain.command("s", resume=False).index("--allowedTools") + 1 :
+        ]
+        self.assertNotIn("Bash", allowed)
+        self.assertEqual(option(plain.command("s", resume=False), "--settings"), SANDBOX)
 
     def test_the_sandbox_is_confirmed_before_any_turn(self):
         ClaudeBackend(executable=self.executable)

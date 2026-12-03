@@ -66,10 +66,12 @@ runs the agent loop and provides the tools; lpexpert owns orchestration, configu
 results.
 
 The agent's working directory is its whole world. The Claude Code sandbox is part of the
-backend, not an option to remember: Bash runs only the configured git commands, writes
-nothing outside the working directory, has no network, and neither Bash nor the file tools
-read outside the working directories. Worktrees and whatever else an agent needs are placed
-under its working directory.
+backend, not an option to remember: nothing is written outside the working directories, there
+is no network, and neither Bash nor the file tools read outside them, beyond what an agent is
+lent. The agents that judge have no shell and run nothing. The agent that writes an exploit
+has a shell that refuses nothing inside the sandbox, as the user asked, and is lent the
+compiler of the host's to read and not to change; what it compiles runs on the device alone.
+Worktrees and whatever else an agent needs are placed under its working directory.
 
 Every agent task gets a timeout, because the CLI retries silently while the API is
 unreachable.

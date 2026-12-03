@@ -38,6 +38,11 @@ class Toolchain:
         self._home = home
 
     @property
+    def home(self) -> Path:
+        """Where the toolchain is: what an agent that compiles for itself is lent."""
+        return self._home
+
+    @property
     def command(self) -> str:
         """How the agent is told the exploit is built."""
         return f"{self.clang.name} {' '.join(FLAGS)}"
