@@ -134,7 +134,8 @@ image on the kernel of a GKI release, in QEMU.
      round is over when the agent gives its last word or its time is up.
   2. **Evaluate**, when the agent said it succeeded or the device saw a secret in one of the
      runs. A new agent reads `exploit/`, `WORK.md`, and `RUNS.md` and judges whether the
-     success is real.
+     success is real: the privilege has to come from the bug the CVE names, while another
+     bug used only to reach it or to get what it needs takes nothing from that.
   3. **Reflect**, when there was no success or the evaluator did not believe it. A new agent
      reads the same and decides whether another round is worth it.
   The exploit agent is started for at most `rounds` rounds; then the CVE is `failed`, for

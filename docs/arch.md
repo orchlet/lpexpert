@@ -172,7 +172,8 @@ session of its own:
    an account of the round.
 2. **Evaluate.** When the agent says it succeeded, or the device saw a secret in one of the
    runs, an independent agent reads the exploit, the account, and what the device reported
-   for each run, and judges whether the success is real. It is: the CVE is done, with the
+   for each run, and judges whether the success is real, by whether the privilege comes from
+   the bug the CVE names, which another bug may serve. It is: the CVE is done, with the
    exploit and its documents; and if the exploit used a reusable idea that the exploit
    college does not hold yet, the evaluator writes a document of that idea for the college.
    It is not: the round goes to the reflection as a failure.

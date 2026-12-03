@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-03
 
+- Say in the two prompts that judge a success that another bug may serve the CVE's, to
+  reach it or to get what it needs, as long as the privilege comes from the bug the CVE
+  names. The evaluator's question read as if any other bug in the exploit spoiled the
+  success, and public work on CVE-2026-43284 reaches its bug through a second CVE.
 - Take out of the prompt words that the commit before this left in twice: an edit anchored on
   the end of a bullet replaced it with text that began in the middle of that bullet. The tests
   of a prompt look for what it must say, not for what it says twice.
