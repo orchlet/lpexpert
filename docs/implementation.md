@@ -166,7 +166,11 @@ image on the kernel of a GKI release, in QEMU.
   endpoint: a probe that sent five queries at once had four refused with `too_many_requests`,
   and the prompt says to send one at a time. The same probe found, in two minutes at medium
   effort, a public proof of concept for the first real CVE and two write-ups of going from
-  `untrusted_app` to root, which is what its three rounds had lacked. The agents that triage
+  `untrusted_app` to root, which is what its three rounds had lacked. The first round that
+  searched first, on CVE-2026-98260, stopped at the databases that repeat the description and
+  wrote that nothing was published; an evaluator's first query for the same CVE, with
+  `exploit` in it, brought a public proof of concept on GitHub. The prompt names the words to
+  search with and says that a query answered by databases alone is not answered. The agents that triage
   and assess have no web tools, so that the cost of a verdict stays what was measured;
   `[claude]` can give them any tool.
 - **Documents.** Every agent writes its analysis into markdown and keeps its last message to

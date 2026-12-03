@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-03
+
+- Tell the first round of a CVE how to word its searches: with `exploit`, then `github`, and
+  again in other words when a query brings back nothing but the databases that repeat the
+  description. The first round that searched first wrote that nothing was published for its
+  CVE; an evaluator's first query for the same CVE, with `exploit` in it, found a public proof
+  of concept on GitHub.
+
 ## 2026-12-02
 
 - Say `nothing was kept` on a CVE's page for a round that left nothing, instead of a line
