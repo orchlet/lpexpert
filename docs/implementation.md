@@ -315,12 +315,16 @@ image on the kernel of a GKI release, in QEMU.
   launched it (`lpexpert.claude.session_of`), since a killed turn says nothing else. A cut
   leaves nothing in the store, so the log says which agent was cut and after how many
   seconds.
-- **Time.** `timeout` is the time for the work of one step: the turns and runs of a round,
-  an evaluation, or a reflection. No turn gets more than `turn` seconds or than the time
-  left. After a run, a turn with less than ten minutes left asks for the last word. A try
-  that runs out of time is not a failure: it is the cut above. Two kinds of turn come on top
-  of `timeout`: the closing turn, and each turn that follows a reminder; each may take `turn`
-  seconds.
+- **Time.** `timeout` is optional and unset by default: the user asked for no time budget,
+  since the starts of an agent are limited (`rounds` and `attempts`) and a budget cut the work
+  short. A step then has no end but its agent's last word: an evaluation and a reflection end
+  with the JSON object, a round when the exploit agent says it is done, and nothing else ends
+  it, whatever an unattended run should watch for. With `timeout` set it is the time for the
+  work of one step, the turns and runs of a round, an evaluation, or a reflection: after a
+  run, a turn with less than ten minutes left asks for the last word, and when the time runs
+  out without one the agent gets a turn more for it. Either way no turn gets more than `turn`
+  seconds: one still going then is cut, which is not a failure, and each turn that follows a
+  reminder or a cut may take `turn` seconds more.
 - **No program of its own.** The agent gets neither a compiler nor a script to call: only
   read-only git, what the CLI lets through as read-only, and file tools scoped to where it
   may write, `exploit/` and `notes/`. It can write files, so a script in its working
@@ -514,7 +518,7 @@ one machine can run.
 | --- | --- | --- |
 | `rounds` | `3` | Times the exploit agent is started for a CVE on a branch; a round that is started again after its agent failed is not another round |
 | `attempts` | `2` | Times an agent that failed is started from scratch in its step, the first included |
-| `timeout` | `3600` | Seconds of work for one step: a round of the exploit agent, an evaluation, or a reflection. Asking again for a document comes after it |
+| `timeout` | unset | Seconds of work for one step: a round of the exploit agent, an evaluation, or a reflection. Asking again for a document comes after it. Unset, a step has no time limit and ends with its agent's last word |
 | `turn` | `900` | Seconds a turn may take before it is cut |
 | `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
 

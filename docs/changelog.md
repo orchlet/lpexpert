@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-03
 
+- Make the time budget of a step optional, with none by default. The user asked for it: the
+  number of times an agent is started limits the work, and a budget cut rounds short. A step
+  now ends with its agent's last word; a turn is still cut after `turn` seconds. Nothing ends
+  a step whose agent never gives its last word, which a run left unattended should watch.
 - Run the exploit as the shell user without restarting adbd. adbd gave up root for the run
   and took it back to collect, two restarts that cost twenty seconds of a thirty-second run
   and failed at times; one command of root's now hands the run to the shell user in the domain

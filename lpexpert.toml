@@ -69,12 +69,11 @@ images = { "android17-6.18-2026-09" = 17087704, "android16-6.12-2025-09" = 15581
 
 [exploit]
 # The rounds an exploit agent gets for a CVE on a branch, and how often the agent of a step
-# (a round, an evaluation, a reflection) is started from scratch when it fails. `timeout` is
-# the seconds for the work of one step, every turn and run together; a turn still going after
-# `turn` seconds is cut, and for the exploit agent what it left in exploit/ is run. An LPE
-# potential in the list is what makes a CVE wait for an exploit.
+# (a round, an evaluation, a reflection) is started from scratch when it fails. A step has no
+# time limit unless `timeout` gives it the seconds for its work, every turn and run together;
+# a turn still going after `turn` seconds is cut, and for the exploit agent what it left in
+# exploit/ is run. An LPE potential in the list is what makes a CVE wait for an exploit.
 rounds = 3
 attempts = 2
-timeout = 3600
 turn = 900
 potentials = ["high", "medium"]

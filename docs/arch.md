@@ -194,7 +194,8 @@ JSON object, since the output of a turn is limited. The prompt says where the do
 and the harness checks for it: an agent that ended without it is asked again in its own
 session, and one that failed, on the network or on its quota, is started again from
 scratch, at most `attempts` times. A turn that runs out of time is cut and the session goes
-on from there.
+on from there. A step has no time budget unless one is configured: the number of times an
+agent is started is the limit, and a round ends with its agent's last word.
 
 The knowledge of the project is kept in its repository, under `knowledge/`, and is meant to
 grow. `knowledge/exploit/` holds the general, reusable ways of exploiting ACK kernels, one
