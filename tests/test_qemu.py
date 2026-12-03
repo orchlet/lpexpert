@@ -11,19 +11,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from lpexpert import btf
-from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, Run
+from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, SHELF, Identity, Run, SECRETS
 from lpexpert.cuttlefish import Image
 from lpexpert.qemu import (
     ADB_PORT,
     CHATTER,
-    COLLECT,
     Adb,
     Console,
     DeviceSettings,
-    KERNEL_LOG_LINES,
     QemuDevice,
     oldest,
     probe,
+    scripts,
     seen,
 )
 from lpexpert.runner import Runner
@@ -87,14 +86,17 @@ class ConsoleTests(unittest.TestCase):
 
 
 class ProbeTests(unittest.TestCase):
-    def test_the_probe_is_c_that_compiles_and_names_both_secrets(self):
-        source = probe()
-        built = subprocess.run(
-            ["cc", "-Wall", "-fsyntax-only", "-x", "c", "-"], input=source, text=True
-        )
-        self.assertEqual(built.returncode, 0, built.stderr)
-        self.assertEqual((ROOT_TOKEN in source, ESCAPED_TOKEN in source), (True, True))
-        self.assertNotIn("@", source)
+    def test_the_probe_of_each_user_is_c_that_compiles_and_names_both_secrets(self):
+        for identity in ("app", "shell"):
+            with self.subTest(identity=identity):
+                source = probe(SECRETS[identity].root)
+                built = subprocess.run(
+                    ["cc", "-Wall", "-fsyntax-only", "-x", "c", "-"], input=source, text=True
+                )
+                self.assertEqual(built.returncode, 0, built.stderr)
+                root = SECRETS[identity].root
+                self.assertEqual((root in source, ESCAPED_TOKEN in source), (True, True))
+                self.assertNotIn("@", source)
 
 
 class ReportTests(unittest.TestCase):
@@ -130,16 +132,7 @@ class ReportTests(unittest.TestCase):
     def test_the_kernel_log_of_a_run_is_the_kernel_s_and_not_the_chatter(self):
         # The guest cuts the log with the line of the second script that starts with dmesg;
         # here that line runs on a file.
-        script = COLLECT.format(
-            package="io.lpexpert.runner",
-            root="r",
-            escaped="e",
-            root_file=ROOT_TOKEN,
-            escaped_file=ESCAPED_TOKEN,
-            mark=MARK,
-            seconds=60,
-            lines=KERNEL_LOG_LINES,
-        )
+        _, script = scripts("app", "r", "e", MARK)
         cutting = next(line for line in script.splitlines() if line.startswith("dmesg | "))
         noise = [
             "servicemanager: Caller(pid=1) Tried to start",
@@ -245,11 +238,25 @@ class Guest(Adb):
         super().__init__()
         self.prints = prints
         self.installed: list[Path] = []
+        self.pushed: list[tuple[Path, str]] = []
         self.secrets: list[tuple[str, str]] = []
         self.scripts: list[str] = []
+        self.answered = 0  # how adbd was left: as root or as the shell user
 
     def install(self, apk: Path) -> None:
         self.installed.append(apk)
+
+    def push(self, program: Path, where: str) -> None:
+        self.pushed.append((program, where))
+
+    def root(self) -> None:
+        self.answered += 1
+
+    def unroot(self) -> None:
+        self.answered -= 1
+
+    def ready(self, seconds: int) -> None:
+        pass
 
     @staticmethod
     def mark(script: str) -> str:
@@ -268,6 +275,8 @@ class Guest(Adb):
         if "PLANT-FAILED" in script:
             return self.started(script)
         self.scripts.append(script)
+        if script.startswith(f"cd {SHELF}"):  # the shell user runs the exploit
+            return ""
         return report(
             self.mark(script),
             "12-02 06:22:29.416  4935  4958  I LPEX    : exit 7",
@@ -311,6 +320,29 @@ class ExecuteTests(unittest.TestCase):
             self.assertIn(path, start)
         for secret in guest.secrets[0]:
             self.assertNotIn(secret, collect)
+
+    def test_a_run_as_the_shell_user_hands_it_the_exploit_and_reads_what_it_printed(self):
+        program = self.lab / "exploit"
+        guest = Guest(lambda root, escaped: f"uid=0\n{root}\n")
+        run = plugged(guest, self.lab).execute(program, "shell")
+        self.assertEqual(
+            run,
+            Run(
+                f"uid=0\n{guest.secrets[0][0]}\n",
+                7,
+                "[    1.000000] a kernel line\n",
+                True,
+                False,
+            ),
+        )
+        self.assertEqual(guest.pushed, [(program, f"{SHELF}/exploit")])
+        start, ran, collect = guest.scripts
+        self.assertEqual((guest.installed, guest.answered), ([], 0))
+        self.assertIn(f"chown 2000:2000 {SHELF}/exploit && chmod 755 {SHELF}/exploit", start)
+        self.assertIn(SECRETS["shell"].root, start)
+        self.assertIn(f"cd {SHELF}\n", ran)
+        self.assertIn(f"{SHELF}/session", collect)
+        self.assertNotIn("Uid:", collect)
 
     def test_every_run_is_judged_on_secrets_of_its_own(self):
         guest = Guest(lambda root, escaped: f"{root}\n{escaped}\n")
@@ -384,19 +416,30 @@ class ExecuteTests(unittest.TestCase):
 
 class Oracle(Adb):
     """adb to a guest on which the secrets are as they should be, or as ``wrong`` says:
-    `app-root` or `app-escaped` for one the app reads, `owned` for a root secret that is the
-    app's, `shell` for an escaped one that the shell domain cannot read."""
+    `app-root` or `app-escaped` for one the app reads, `shell-root` or `shell-escaped` for one
+    the shell user reads, `owned` for a root secret that is the app's, `shell` for an escaped
+    one that the shell domain cannot read, `labelled` for a secret of the shell user's run that
+    has the wrong label."""
 
     LEVEL = "s0:c124,c256,c512,c768"
+    ESCAPED = {
+        "app": f"u0_a124 644 u:object_r:trace_data_file:{LEVEL}",
+        "shell": "root 644 u:object_r:system_data_file:s0",
+    }
 
     def __init__(self, *wrong: str) -> None:
         super().__init__()
         self.wrong = wrong
         self.rooted = True
         self.planted = ("f" * 32, "e" * 32)
+        self.pushed: list[Path] = []
+        self.of: Identity = "app"  # whose run was started last
 
     def install(self, apk: Path) -> None:
         pass
+
+    def push(self, program: Path, where: str) -> None:
+        self.pushed.append(program)
 
     def root(self) -> None:
         self.rooted = True
@@ -410,18 +453,33 @@ class Oracle(Adb):
     def shell(self, script: str, timeout: int) -> str:
         if "PLANT-FAILED" in script:  # the script that starts a run, which plants the secrets
             self.planted = re.findall(r"printf '%s' '([0-9a-f]{32})'", script)
+            self.of = "shell" if script.startswith("U=0") else "app"
             return f"{Guest.mark(script)}-START 0\n"
+        if script.startswith(f"cd {SHELF}"):  # the shell user runs the exploit
+            return ""
         if mark := re.search(r"^echo (\w+)-STATUS$", script, re.M):  # the one that collects it
             root, escaped = self.planted
+            who = self.of
             what = [
-                f"domain: u:r:untrusted_app_34:{self.LEVEL}",
-                f"{ROOT_TOKEN}: {root if 'app-root' in self.wrong else 'unreadable'}",
-                f"{ESCAPED_TOKEN}: {escaped if 'app-escaped' in self.wrong else 'unreadable'}",
+                f"domain: u:r:untrusted_app_34:{self.LEVEL}"
+                if who == "app"
+                else "domain: u:r:shell:s0",
+                f"{SECRETS[who].root}: {root if f'{who}-root' in self.wrong else 'unreadable'}",
+                f"{ESCAPED_TOKEN}: {escaped if f'{who}-escaped' in self.wrong else 'unreadable'}",
             ]
-            return report(mark[1], "I LPEX    : exit 0", "\n".join(what) + "\n", "")
+            return report(mark[1], "LPEX: exit 0", "\n".join(what) + "\n", "")
         if script.startswith("stat "):
-            owner = "u0_a124" if "owned" in self.wrong else "root"
-            return f"{owner} 600 u:object_r:app_data_file:{self.LEVEL}\n"
+            if ESCAPED_TOKEN in script:
+                if "labelled" in self.wrong:
+                    said = "root 644 u:object_r:shell_data_file:s0"
+                else:
+                    said = self.ESCAPED[self.of]
+            elif SECRETS["shell"].root in script:
+                said = "root 600 u:object_r:shell_data_file:s0"
+            else:
+                owner = "u0_a124" if "owned" in self.wrong else "root"
+                said = f"{owner} 600 u:object_r:app_data_file:{self.LEVEL}"
+            return said + "\n"
         assert script.startswith("cat "), script
         if "shell" in self.wrong:
             return f"cat: {ESCAPED_TOKEN}: Permission denied\n"
@@ -438,6 +496,9 @@ class Checked(QemuDevice):
     def describe(self) -> str:
         return "a device"
 
+    def _program(self, source: str) -> Path:
+        return self.lab / "probe"
+
     def _package(self, source: str) -> Path:
         return self.lab / "probe.apk"
 
@@ -447,15 +508,22 @@ class CheckTests(unittest.TestCase):
         oracle = Oracle()
         Checked(oracle, Path("/nowhere")).check()
         self.assertTrue(oracle.rooted, "adbd is root again for the runs")
+        self.assertEqual(len(oracle.pushed), 1, "the shell user's probe is pushed once")
 
-    def test_a_device_on_which_an_app_reads_a_secret_is_refused(self):
-        for wrong in ("app-root", "app-escaped"):
+    def test_a_device_on_which_the_app_reads_a_secret_is_refused(self):
+        for wrong in ("app-root", "app-escaped", "shell-root", "shell-escaped"):
             with self.subTest(wrong=wrong), self.assertRaises(RuntimeError):
                 Checked(Oracle(wrong), Path("/nowhere")).check()
 
     def test_a_device_whose_root_secret_is_not_roots_is_refused(self):
         with self.assertRaises(RuntimeError):
             Checked(Oracle("owned"), Path("/nowhere")).check()
+
+    def test_a_device_on_which_the_secrets_of_the_shell_user_are_not_what_they_should_be_is_refused(
+        self,
+    ):
+        with self.assertRaises(RuntimeError):
+            Checked(Oracle("labelled"), Path("/nowhere")).check()
 
     def test_a_device_on_which_no_other_domain_reads_the_escaped_secret_is_refused(self):
         with self.assertRaises(RuntimeError):

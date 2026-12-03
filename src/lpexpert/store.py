@@ -141,6 +141,8 @@ class Exploit:
     ``outcome`` is the most a run proved on the device in every round: uid 0, or that and
     leaving the SELinux domain of an app. ``none`` is a crash at most. ``summary`` is the last
     word on it: the evaluator's, the reflection's, or why the rounds were used up.
+    ``shell`` is the most a run as the shell user proved, in ``shell_runs`` runs: that is
+    development, and it counts for nothing.
     """
 
     cve_id: str
@@ -155,6 +157,8 @@ class Exploit:
     materials: str
     ideas: tuple[str, ...]
     created_at: str
+    shell_runs: int = 0
+    shell: Outcome | None = None
 
 
 @dataclass(frozen=True)
@@ -162,7 +166,9 @@ class Round:
     """One round of the work on an exploit: what its agent started, said, and was told.
 
     ``claimed`` is what the agent's last word said it achieved, and ``proved`` the most a run
-    of the round proved on the device. ``word`` is the agent's summary, or why there is none.
+    of the round proved on the device, as an app; ``shell`` is the most a run as the shell
+    user proved, in ``shell_runs`` runs, which is development and counts for nothing.
+    ``word`` is the agent's summary, or why there is none.
     """
 
     cve_id: str
@@ -181,6 +187,8 @@ class Round:
     ideas: tuple[str, ...]
     reflected: Reflection | None
     reflection_note: str
+    shell_runs: int = 0
+    shell: Outcome | None = None
 
 
 @dataclass(frozen=True)
@@ -274,6 +282,8 @@ CREATE TABLE IF NOT EXISTS exploit (
     materials TEXT NOT NULL,
     ideas TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    shell_runs INTEGER NOT NULL DEFAULT 0,
+    shell TEXT,
     PRIMARY KEY (cve_id, branch)
 );
 CREATE TABLE IF NOT EXISTS exploit_round (
@@ -292,6 +302,8 @@ CREATE TABLE IF NOT EXISTS exploit_round (
     ideas TEXT NOT NULL,
     reflected TEXT,
     reflection_note TEXT NOT NULL,
+    shell_runs INTEGER NOT NULL DEFAULT 0,
+    shell TEXT,
     PRIMARY KEY (cve_id, branch, round)
 );
 CREATE TABLE IF NOT EXISTS backport (
@@ -407,11 +419,11 @@ def _verdict(row: tuple[object, ...]) -> VerdictRecord:
 
 _EXPLOIT = (
     "cve_id, branch, revision, status, rounds, outcome, runs, summary, source, materials,"
-    " ideas, created_at"
+    " ideas, created_at, shell_runs, shell"
 )
 _ROUND = (
     "cve_id, branch, round, starts, closed, claimed, proved, runs, word, session_id,"
-    " evaluated, verdict_note, ideas, reflected, reflection_note"
+    " evaluated, verdict_note, ideas, reflected, reflection_note, shell_runs, shell"
 )
 
 
@@ -429,6 +441,8 @@ def _exploit(row: tuple[object, ...]) -> Exploit:
         materials,
         ideas,
         at,
+        shell_runs,
+        shell,
     ) = row
     return Exploit(
         cast(str, cve_id),
@@ -443,6 +457,8 @@ def _exploit(row: tuple[object, ...]) -> Exploit:
         cast(str, materials),
         tuple(cast(list[str], json.loads(cast(str, ideas)))),
         cast(str, at),
+        int(cast(int, shell_runs)),
+        cast(Outcome | None, shell),
     )
 
 
@@ -463,6 +479,8 @@ def _values(record: Round) -> tuple[object, ...]:
         _json(list(record.ideas)),
         record.reflected,
         record.reflection_note,
+        record.shell_runs,
+        record.shell,
     )
 
 
@@ -483,6 +501,8 @@ def _round(row: tuple[object, ...]) -> Round:
         ideas,
         reflected,
         reflection_note,
+        shell_runs,
+        shell,
     ) = row
     return Round(
         cast(str, cve_id),
@@ -500,6 +520,8 @@ def _round(row: tuple[object, ...]) -> Round:
         tuple(cast(list[str], json.loads(cast(str, ideas)))),
         cast(Reflection | None, reflected),
         cast(str, reflection_note),
+        int(cast(int, shell_runs)),
+        cast(Outcome | None, shell),
     )
 
 
@@ -532,7 +554,7 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "5"
+SCHEMA_VERSION = "6"
 
 
 def number(tag: str) -> int:
@@ -771,6 +793,8 @@ class Store:
                     record.materials,
                     _json(list(record.ideas)),
                     record.created_at,
+                    record.shell_runs,
+                    record.shell,
                 ),
             )
 
@@ -793,7 +817,8 @@ class Store:
                 " verdict_note, ideas, reflection_note)"
                 " VALUES (?, ?, ?, 1, 0, 0, '', '', '[]', '') "
                 "ON CONFLICT(cve_id, branch, round) DO UPDATE SET starts = starts + 1,"
-                " closed = 0, claimed = NULL, proved = NULL, runs = 0, word = '',"
+                " closed = 0, claimed = NULL, proved = NULL, runs = 0, shell_runs = 0,"
+                " shell = NULL, word = '',"
                 " session_id = NULL, evaluated = NULL, verdict_note = '', ideas = '[]',"
                 " reflected = NULL, reflection_note = ''",
                 (cve_id, branch, number),

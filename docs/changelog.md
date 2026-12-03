@@ -4,6 +4,13 @@ Newest first.
 
 ## 2026-12-03
 
+- Let the exploit agent run the exploit as the shell user while it develops, and judge only
+  what a run as an app proves. The user asked for it: the exploit is easier to build where
+  there is room to look around, and is to be shown to work as an app at the end. A turn ended
+  with `{"run": true, "identity": "shell"}` runs it there; the report of the run, `RUNS.md`
+  and `INDEX.md` say who ran; the store keeps what the runs of each user proved apart (schema
+  6: `shell_runs` and `shell` on `exploit` and on `exploit_round`). The shell user gets
+  secrets of its own, and the self-check of a device proves that they are closed to it.
 - Say in the two prompts that judge a success that another bug may serve the CVE's, to
   reach it or to get what it needs, as long as the privilege comes from the bug the CVE
   names. The evaluator's question read as if any other bug in the exploit spoiled the

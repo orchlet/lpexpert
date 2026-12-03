@@ -150,6 +150,19 @@ image on the kernel of a GKI release, in QEMU.
   it learns by printing it in a run. It says to work one step at a time, from what an app can
   reach to the secrets. The evaluator judges whether the exploit starts there and gets
   everything itself, and whether it is the agent's own work.
+- **Two users to run as.** `{"run": true, "identity": "shell"}` runs the exploit as the shell
+  user, uid 2000 in the domain `shell`, for development; a run without it is the app's. Only
+  what a run as an app proves is judged: `Decision.identity` goes with the run to
+  `Device.run(program, identity)`, and `Proven` keeps what the runs of each user proved
+  apart, as `app` and `shell` in the store (schema 6: `shell_runs` and `shell` beside `runs`
+  and `proved`, on `exploit` and on `exploit_round`). The report of a shell run says who ran,
+  and so does each entry of `RUNS.md` and each column of `INDEX.md`; the prompts of the three
+  agents say that such a run counts for nothing, since the shell user reads and enables what
+  an app cannot. A shell run has secrets of its own, and the self-check of a device proves
+  that they are closed to the shell user too. On the device, root gives the exploit to the
+  shell user and plants the secrets, adbd gives up root for the run, and the shell user runs
+  the exploit in a session of its own; root comes back to collect, and only that session is
+  killed, since init's console runs as the same user.
 - **What the test bed gives away.** Every run starts from one snapshot, so the kernel sits at
   the same addresses in every run, and the report of a run shows the kernel log, where an oops
   prints the addresses in its registers: an app on a device has neither. The reflection of the
@@ -180,7 +193,7 @@ image on the kernel of a GKI release, in QEMU.
 
   | In the worktree | Written by | What |
   | --- | --- | --- |
-  | `notes/round-N/RUNS.md` | lpexpert | What every run came to |
+  | `notes/round-N/RUNS.md` | lpexpert | What every run came to, and as which user it ran |
   | `notes/round-N/WORK.md` | the exploit agent | What it tried and why, what each run showed, what it found about the kernel and the device, what it read on the web, what is left |
   | `notes/round-N/EVALUATION.md` | the evaluator | Whether the success is real, and why |
   | `notes/round-N/REFLECTION.md` | the reflection | What was done poorly, what was not explored: the feedback for the next round, or why the CVE cannot be exploited |
@@ -305,8 +318,9 @@ image on the kernel of a GKI release, in QEMU.
   tree.
 - **Materials.** `<data_dir>/exploits/<CVE>/<branch>/` gets, as each step of a round ends,
   `round-N/` with the exploit's files and the round's documents; at the end `exploit/` with
-  the files as the last round left them and `INDEX.md`, written by lpexpert: the status, a
-  line per round with what was claimed and what was proved, the ideas added to the college,
+  the files as the last round left them and `INDEX.md`, written by lpexpert: the status, the
+  runs as an app and as the shell user, a line per round with what was claimed, what a run as
+  an app proved and what the runs as the shell user came to, the ideas added to the college,
   and a link to every document. Each CVE leaves the worktree as it found it.
 - **Interrupted.** A round is written to the store as it goes: that its agent was started,
   its last word, the verdicts. A run that stops, by an interrupt or a crash, leaves no
@@ -319,10 +333,11 @@ image on the kernel of a GKI release, in QEMU.
   never taken up again, whatever its status; to take one up again, delete its rows from
   `exploit` and `exploit_round` by hand.
 - **Results.** An `exploit` row per CVE and branch: the release, the status (`exploited`,
-  `unexploitable`, `failed`), the rounds and the runs, the most a run proved, the last word
-  on it, where the exploit and the materials are, and the idea documents added to the
-  college. An `exploit_round` row per round: how often its agent was started, what it
-  claimed, what the device proved, how many runs, the evaluator's verdict with its idea
+  `unexploitable`, `failed`), the rounds, the runs as an app and as the shell user, the most
+  a run of each proved, the last word on it, where the exploit and the materials are, and the
+  idea documents added to the college. An `exploit_round` row per round: how often its agent
+  was started, what it claimed, what the device proved as an app and as the shell user, how
+  many runs of each, the evaluator's verdict with its idea
   documents, and the reflection's decision, a line each. `report` shows the status, `show`
   the rounds.
 
@@ -653,7 +668,7 @@ it. A connection is opened per call, so any thread may use the store.
 | `verdict` | CVE and branch | Current only while `cve_digest` equals the CVE's `digest`. |
 | `lpe` | affected CVE and branch | Dropped whenever its verdict is written again. |
 | `exploit` | CVE and branch | How the work on an exploit ended, with the absolute paths of its exploit and materials; never dropped with the verdict. |
-| `exploit_round` | CVE, branch, round | How many starts the agent of the round had, its last word, what the device proved, the evaluator's verdict with the ideas it added to the college, the reflection's decision. Written as the round goes, so that an interrupted run is taken up again and the starts stay counted. |
+| `exploit_round` | CVE, branch, round | How many starts the agent of the round had, its last word, what the device proved as an app and what the runs as the shell user came to, the evaluator's verdict with the ideas it added to the college, the reflection's decision. Written as the round goes, so that an interrupted run is taken up again and the starts stay counted. |
 | `backport` | Named commit and a commit that names it | Built from the ACK clone, see *Kernel trees*. |
 | `sync` | name | Bookkeeping: the last mirror head, the indexed tip of each branch, the schema version. |
 

@@ -23,7 +23,17 @@ from pydantic import BaseModel, ConfigDict, Field
 from . import btf, disk
 from .gki import Release
 from .cuttlefish import Hub, Image
-from .device import ESCAPED_TOKEN, ROOT_TOKEN, RUN_SECONDS, Device, Run, proved
+from .device import (
+    ESCAPED_TOKEN,
+    ROOT_TOKEN,
+    RUN_SECONDS,
+    SECRETS,
+    SHELF,
+    Device,
+    Identity,
+    Run,
+    proved,
+)
 from .runner import PACKAGE, Runner
 from .splice import Splice
 from .toolchain import Toolchain
@@ -108,16 +118,23 @@ SETTLED = (
     "start adbd",
 )
 
-# What starts one run in the guest, as root over adb. The secrets are planted anew and the app
-# is started; then the script waits, for as many seconds as the exploit may run, for the line the
-# app logs when the exploit has ended. The kernel's messages are let on to the kernel's console
-# too, which lands in a file of the lab: they are all that is left of a guest that panics. The
-# second secret is labelled as a type that the domain of an app may not read, `trace_data_file`.
+# What plants the secrets of one run in the guest, as root over adb. `U` is whom the second
+# belongs to: the app for a run of the app, labelled as a type that the domain of an app may
+# not read; root for a run of the shell user, labelled as a type that the domain `shell` may
+# not read.
+PLANT = """printf '%s' '{root}' > {root_file} && chown 0:0 {root_file} && chmod 600 {root_file} && restorecon {root_file} || echo {mark}-PLANT-FAILED
+mkdir -p {shelf} && printf '%s' '{escaped}' > {escaped_file} && chown "$U" {escaped_file} && chmod 644 {escaped_file} && chcon u:object_r:{escaped_type}:s0 {escaped_file} || echo {mark}-PLANT-FAILED
+"""
+
+# What starts one run of the app in the guest, as root over adb: the secrets are planted anew
+# and the app is started; then the script waits, for as many seconds as the exploit may run,
+# for the line the app logs when the exploit has ended. The kernel's messages are let on to the
+# kernel's console too, which lands in a file of the lab: they are all that is left of a guest
+# that panics.
 START = """D=/data/user/0/{package}
 U=$(stat -c %u "$D")
 [ -d "$D/files" ] || mkdir "$D/files" && chown "$U:$U" "$D/files" && restorecon "$D/files"
-printf '%s' '{root}' > {root_file} && chown 0:0 {root_file} && chmod 600 {root_file} && restorecon {root_file} || echo {mark}-PLANT-FAILED
-mkdir -p /data/local/tmp/lpx && printf '%s' '{escaped}' > {escaped_file} && chown "$U" {escaped_file} && chmod 644 {escaped_file} && chcon u:object_r:trace_data_file:s0 {escaped_file} || echo {mark}-PLANT-FAILED
+{plant}
 am force-stop {package}
 rm -f "$D/files/output.txt"
 logcat -c
@@ -129,37 +146,104 @@ end=$(( $(date +%s) + {seconds} ))
 while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit '; do sleep 1; done
 """
 
-# What ends one run: everything that runs as the app's user is killed but the app itself, which
-# then sees the exploit's output through and notes its end; the app goes next, and whatever
-# took its name or its place after that. The kernel's steady chatter of this image is left out
-# of the report, since it would be all of the last lines; so is what init says of the
-# processes no service tracks, two lines for each one that is killed here.
-COLLECT = """D=/data/user/0/{package}
-U=$(stat -c %u "$D")
-A=$(pidof {package})
-for p in /proc/[0-9]*; do
+# What starts one run as the shell user, as root over adb once the exploit is in place: what
+# the last run left goes, and the exploit becomes the shell user's to run. adbd then gives up
+# root, the shell runs the exploit and notes how it ended, and adbd takes root back.
+SHELL_START = """U=0
+{plant}
+rm -f {shelf}/output.txt {shelf}/status
+logcat -c
+dmesg -c
+echo 7 > /proc/sys/kernel/printk
+chown 2000:2000 {shelf}/exploit && chmod 755 {shelf}/exploit
+echo {mark}-START $?
+"""
+
+SHELL_RUN = """cd {shelf}
+setsid sh -c 'echo $$ > session; {{ timeout -s KILL {seconds} ./exploit; echo "LPEX: exit $?" > status; }} > output.txt 2>&1'
+"""
+
+# For a run of the app: everything that runs as the app's user is killed but the app itself,
+# which then sees the exploit's output through and notes its end; the app goes next, and
+# whatever took its name or its place after that.
+KILL = """for p in /proc/[0-9]*; do
     while read -r key r rest; do
-        if [ "$key" = Uid: ]; then [ "$r" = "$U" ] && [ "${{p#/proc/}}" != "$A" ] && kill -9 "${{p#/proc/}}"; break; fi
+        if [ "$key" = Uid: ]; then [ "$r" = "$U" ] && [ "${p#/proc/}" != "$A" ] && kill -9 "${p#/proc/}"; break; fi
     done < "$p/status" 2>/dev/null
-done
-end=$(( $(date +%s) + 3 ))
-while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit '; do sleep 1; done
-am force-stop {package}
-for p in /proc/[0-9]*; do
-    while read -r key r rest; do
-        if [ "$key" = Uid: ]; then [ "$r" = "$U" ] && kill -9 "${{p#/proc/}}"; break; fi
-    done < "$p/status" 2>/dev/null
-done
-echo 1 > /proc/sys/kernel/printk
+done"""
+
+# What ends one run, as root: the kernel's messages are kept off the console again, and the
+# report says how the exploit ended, what it printed, and the end of the kernel log. The
+# kernel's steady chatter of this image is left out of the log, since it would be all of the
+# last lines; so is what init says of the processes no service tracks, two lines for each one
+# that is killed here.
+END = """echo 1 > /proc/sys/kernel/printk
 echo {mark}-STATUS
-logcat -d -s LPEX:I | grep ': exit ' | tail -n 1
+{status}
 echo {mark}-OUTPUT
-cat "$D/files/output.txt" 2>/dev/null
+head -c 65536 {output} 2>/dev/null
 echo
 echo {mark}-LOG
 dmesg | grep -v -e 'servicemanager: ' -e 'init: Control message' -e "init: service '" -e 'logd: logdr: ' -e 'GceEventReporter: ' -e 'init: Untracked process' | tail -n {lines}
 echo {mark}-END
 """
+
+COLLECT = (
+    """D=/data/user/0/{package}
+U=$(stat -c %u "$D")
+A=$(pidof {package})
+{kill}
+end=$(( $(date +%s) + 3 ))
+while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit '; do sleep 1; done
+am force-stop {package}
+{kill}
+"""
+    + END
+)
+
+# For a run as the shell user: whatever runs in the session the exploit was started in goes,
+# and nothing else of that user's, since init's shell on the console runs as that user too.
+UNSESSION = """S=$(cat {shelf}/session 2>/dev/null)
+[ -n "$S" ] && for p in $(awk -v s="$S" '{{ sub(/.*\\) [A-Z] [0-9]+ [0-9]+ /, ""); if ($1 == s) print FILENAME }}' /proc/[0-9]*/stat 2>/dev/null); do
+    p=${{p#/proc/}} && kill -9 "${{p%/stat}}"
+done
+"""
+
+SHELL_COLLECT = UNSESSION + END
+
+
+def scripts(identity: Identity, root: str, escaped: str, mark: str) -> tuple[str, str]:
+    """The script that starts a run in the guest, as root, with the secrets of the run in it,
+    and the one that ends it."""
+    placed = SECRETS[identity]
+    plant = PLANT.format(
+        root=root,
+        escaped=escaped,
+        mark=mark,
+        root_file=placed.root,
+        escaped_file=ESCAPED_TOKEN,
+        escaped_type=placed.escaped,
+        shelf=SHELF,
+    )
+    kept = dict(mark=mark, lines=KERNEL_LOG_LINES)
+    if identity == "shell":
+        return (
+            SHELL_START.format(plant=plant, mark=mark, shelf=SHELF),
+            SHELL_COLLECT.format(
+                shelf=SHELF, status=f"cat {SHELF}/status", output=f"{SHELF}/output.txt", **kept
+            ),
+        )
+    return (
+        START.format(plant=plant, package=PACKAGE, mark=mark, seconds=RUN_SECONDS),
+        COLLECT.format(
+            kill=KILL,
+            package=PACKAGE,
+            status="logcat -d -s LPEX:I | grep ': exit ' | tail -n 1",
+            output='"$D/files/output.txt"',
+            **kept,
+        ),
+    )
+
 
 # The same chatter, to leave out of what is read from the lab's files.
 CHATTER = re.compile(
@@ -196,9 +280,9 @@ int main(void) {
 """
 
 
-def probe() -> str:
-    """The C of the self-check's program, with the two secrets in it."""
-    return PROBE.replace("@root", ROOT_TOKEN).replace("@escaped", ESCAPED_TOKEN)
+def probe(root: str) -> str:
+    """The C of the self-check's program, with root's secret, at ``root``, in it."""
+    return PROBE.replace("@root", root).replace("@escaped", ESCAPED_TOKEN)
 
 
 def devices(
@@ -392,13 +476,24 @@ class Adb:
     def install(self, apk: Path) -> None:
         self._run("-s", self.guest, "install", "-r", apk)
 
+    def push(self, program: Path, where: str) -> None:
+        self._run("-s", self.guest, "push", program, where)
+
+    def become(self, uid: int) -> None:
+        """Have adbd run as root, as a userdebug build allows, or back as the shell user, in a
+        domain no app runs in; and wait until the guest answers as that user. The answer to
+        the request itself is not waited for: adbd restarts as it gives it."""
+        self._run("-s", self.guest, "root" if uid == 0 else "unroot", check=False)
+        self.ready(READY_SECONDS)
+        said = self._run("-s", self.guest, "shell", "id -u", timeout=20).strip()
+        if said != str(uid):
+            raise RuntimeError(f"adbd on {self.guest} answers as uid {said or 'nobody'}, not {uid}")
+
     def root(self) -> None:
-        """Have adbd run as root, as a userdebug build allows."""
-        self._run("-s", self.guest, "root")
+        self.become(0)
 
     def unroot(self) -> None:
-        """Have adbd back as the shell user, in a domain no app runs in."""
-        self._run("-s", self.guest, "unroot")
+        self.become(2000)
 
     def close(self) -> None:
         subprocess.run(
@@ -492,10 +587,10 @@ class QemuDevice:
             kept.write_text(btf.listing(btf.in_image(self.splice.kernel.read_bytes())))
         return kept
 
-    def run(self, apk: Path) -> Run:
+    def run(self, program: Path, identity: Identity = "app") -> Run:
         with self._running:
             self._restore()
-            return self.execute(apk)
+            return self.execute(program, identity)
 
     def close(self) -> None:
         self._kill()
@@ -537,7 +632,6 @@ class QemuDevice:
         console.close()
         self.adb.ready(READY_SECONDS)
         self.adb.root()
-        self.adb.ready(READY_SECONDS)
         self.check()
         _qmp(self.lab / "qmp.sock", "stop")
         _save(self.lab / "qmp.sock", SNAPSHOT)
@@ -545,32 +639,45 @@ class QemuDevice:
         self._kill()
 
     def check(self) -> None:
-        """Make sure the two secrets are closed to an app on this image and open to what
-        they are meant to prove, or what a run proves on it would mean nothing."""
-        seen = self.execute(self._package(probe()))
+        """Make sure the two secrets are closed to whoever an exploit runs as, as an app and
+        as the shell user, and open to what they are meant to prove, or what a run proves on
+        this image would mean nothing."""
+        seen = self.execute(self._package(probe(ROOT_TOKEN)))
         if seen.root or seen.escaped:
             raise RuntimeError(f"an app can read a secret on {self}: {seen.output.strip()}")
         domain = re.search(r"^domain: (\S+)$", seen.output, re.M)
         assert domain is not None, f"the probe did not say its domain: {seen.output!r}"
         # uid 0 in the app's domain reads the first: root's, of the app's data, in its categories.
         level = domain[1].split(":", 3)[3]
-        wanted = f"root 600 u:object_r:app_data_file:{level}"
-        label = self.adb.shell(f"stat -c '%U %a %C' {ROOT_TOKEN}", timeout=60).strip()
-        if label != wanted:
-            raise RuntimeError(f"on {self}, {ROOT_TOKEN} is '{label}', not '{wanted}'")
+        self._labelled(ROOT_TOKEN, f"root 600 u:object_r:app_data_file:{level}")
         # A process outside the app's domain reads the second: adbd without root is one, in the domain shell.
         self.adb.unroot()
-        self.adb.ready(READY_SECONDS)
         read = self.adb.shell(f"cat {ESCAPED_TOKEN} 2>&1", timeout=60).strip()
         self.adb.root()
-        self.adb.ready(READY_SECONDS)
-        if not re.fullmatch(r"[0-9a-f]{32}", read):
+        self._readable(read, "the shell domain")
+        seen = self.execute(self._program(probe(SECRETS["shell"].root)), identity="shell")
+        if seen.root or seen.escaped:
+            raise RuntimeError(f"the shell user can read a secret on {self}: {seen.output.strip()}")
+        if not re.search(r"^domain: u:r:shell:s0$", seen.output, re.M):
             raise RuntimeError(
-                f"on {self}, the shell domain cannot read {ESCAPED_TOKEN}: {read[:200]}"
+                f"the shell user is not in the domain `shell` on {self}: {seen.output}"
             )
+        # uid 0 in the domain `shell` reads the first, and only another domain the second.
+        self._labelled(SECRETS["shell"].root, "root 600 u:object_r:shell_data_file:s0")
+        self._labelled(ESCAPED_TOKEN, "root 644 u:object_r:system_data_file:s0")
+        self._readable(self.adb.shell(f"cat {ESCAPED_TOKEN} 2>&1", timeout=60).strip(), "root")
 
-    def _package(self, source: str) -> Path:
-        """An APK whose exploit is compiled from ``source``."""
+    def _labelled(self, path: str, wanted: str) -> None:
+        said = self.adb.shell(f"stat -c '%U %a %C' {path}", timeout=60).strip()
+        if said != wanted:
+            raise RuntimeError(f"on {self}, {path} is '{said}', not '{wanted}'")
+
+    def _readable(self, read: str, who: str) -> None:
+        if not re.fullmatch(r"[0-9a-f]{32}", read):
+            raise RuntimeError(f"on {self}, {who} cannot read {ESCAPED_TOKEN}: {read[:200]}")
+
+    def _program(self, source: str) -> Path:
+        """The self-check's program, compiled from ``source``."""
         self.runner.prepare()
         self.toolchain.prepare()
         home = self.lab / "probe"
@@ -578,7 +685,11 @@ class QemuDevice:
         (home / "probe.c").write_text(source)
         binary = home / "probe"
         assert (messages := self.toolchain.compile([home / "probe.c"], binary)) is None, messages
-        return self.runner.package(binary, home / "probe.apk")
+        return binary
+
+    def _package(self, source: str) -> Path:
+        """An APK whose exploit is the self-check's program."""
+        return self.runner.package(self._program(source), self.lab / "probe" / "probe.apk")
 
     def _restore(self) -> None:
         """Start the emulator on the snapshot and wait until the guest answers over adb."""
@@ -587,44 +698,64 @@ class QemuDevice:
         _qmp(self.lab / "qmp.sock", "cont")
         self.adb.ready(READY_SECONDS)
 
-    def execute(self, apk: Path) -> Run:
-        """Install the APK, plant the secrets, start the exploit, and read what it came to. What
-        the device kept is read even when the wait for the exploit had to be abandoned, and a
-        guest that answers no more is reported with its kernel's last words."""
-        self.adb.install(apk)
+    def execute(self, program: Path, identity: Identity = "app") -> Run:
+        """Plant the secrets of a run, start the exploit as ``identity``, and read what it came
+        to. What the device kept is read even when the wait for the exploit had to be
+        abandoned, and a guest that answers no more is reported with its kernel's last words."""
         root, escaped, mark = secrets.token_hex(16), secrets.token_hex(16), secrets.token_hex(6)
-        filled = dict(
-            package=PACKAGE,
-            root=root,
-            escaped=escaped,
-            root_file=ROOT_TOKEN,
-            escaped_file=ESCAPED_TOKEN,
-            mark=mark,
-            seconds=RUN_SECONDS,
-            lines=KERNEL_LOG_LINES,
-        )
+        started, ended = scripts(identity, root, escaped, mark)
+        if identity == "shell":
+            return self._as_shell(program, started, ended, mark, root, escaped)
+        self.adb.install(program)
         try:
-            started = self.adb.shell(START.format(**filled), timeout=RUN_SECONDS + 120)
+            answer = self.adb.shell(started, timeout=RUN_SECONDS + 120)
         except RuntimeError, subprocess.TimeoutExpired:
             # The guest is too slow to answer in time, busy with the exploit most likely: what it
             # kept is still to be had. A transport whose client was killed stays offline until
             # it is connected again.
-            started = ""
+            answer = ""
             with suppress(RuntimeError, subprocess.TimeoutExpired):
                 self.adb.connect()
-        if refused := re.search(rf"^{mark}-START ([1-9]\d*)$", started, re.M):
-            return Run(
-                "",
-                None,
-                f"the device could not start the app: `am start` exited with status {refused[1]}.",
-                False,
-                False,
+        if refused := re.search(rf"^{mark}-START ([1-9]\d*)$", answer, re.M):
+            return self._refused(
+                f"the device could not start the app: `am start` exited with status {refused[1]}."
             )
+        return self._collected(ended, mark, root, escaped)
+
+    def _as_shell(
+        self, program: Path, started: str, ended: str, mark: str, root: str, escaped: str
+    ) -> Run:
+        """A run as the shell user: root puts the exploit where that user may run it and
+        plants the secrets, adbd gives up root for the exploit and takes it back to collect."""
+        self.adb.push(program, f"{SHELF}/exploit")
+        answer = self.adb.shell(started, timeout=60)
+        if refused := re.search(rf"^{mark}-START ([1-9]\d*)$", answer, re.M):
+            return self._refused(
+                f"the device could not give the exploit to the shell user: chown or chmod"
+                f" exited with status {refused[1]}."
+            )
+        self.adb.unroot()
         try:
-            report = self.adb.shell(COLLECT.format(**filled), timeout=180)
+            self.adb.shell(
+                SHELL_RUN.format(seconds=RUN_SECONDS, shelf=SHELF), timeout=RUN_SECONDS + 120
+            )
+        except RuntimeError, subprocess.TimeoutExpired:
+            pass  # what the guest kept is still to be had
+        try:
+            self.adb.root()
+        except RuntimeError, subprocess.TimeoutExpired:
+            return self._lost()
+        return self._collected(ended, mark, root, escaped)
+
+    def _collected(self, ended: str, mark: str, root: str, escaped: str) -> Run:
+        try:
+            report = self.adb.shell(ended, timeout=180)
         except RuntimeError, subprocess.TimeoutExpired:
             return self._lost()
         return seen(report, mark, root, escaped)
+
+    def _refused(self, note: str) -> Run:
+        return Run("", None, note, False, False)
 
     def _lost(self) -> Run:
         """A guest that answers no more, a panic most likely. Its kernel said its last words to
