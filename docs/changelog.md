@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-03
 
+- Move the knowledge into the repository, as `knowledge/`: the exploit college, now
+  `knowledge/exploit/`, and `knowledge/devices/<release>/` for what agents learn about a
+  device. The user wants it to keep growing, as what the project is for, and in git; it was
+  under `<data_dir>`, ignored. `lpexpert.knowledge.Knowledge` lends a copy to every agent and
+  publishes an evaluator's new document with a line in the index, made of its title and first
+  paragraph. A device is named by its GKI release tag.
 - End a run as the shell user when the exploit has ended, and not when everything it left
   behind has. adbd answers a command only once nothing holds what the command was given, and
   a child that the exploit left behind held its stdin: on the lab such a run never came back

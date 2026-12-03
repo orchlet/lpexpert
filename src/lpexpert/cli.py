@@ -281,7 +281,7 @@ def show(store: Store, cve: str, branches: Sequence[str]) -> None:
                 console.print(f"  Materials: {tried.materials}", markup=False)
             if tried.ideas:
                 console.print(
-                    f"  Ideas added to the exploit college: {', '.join(tried.ideas)}",
+                    f"  Ideas added to the exploit knowledge: {', '.join(tried.ideas)}",
                     markup=False,
                 )
 
@@ -367,7 +367,6 @@ def try_exploits(
         store=store,
         trees=trees,
         materials=config.data_dir / "exploits",
-        college=config.data_dir / "exp-college",
         cves=cves,
         limit=limit,
     )

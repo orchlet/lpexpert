@@ -183,7 +183,7 @@ class Round:
     session_id: str | None
     evaluated: Evaluation | None
     verdict_note: str
-    # The idea documents the evaluator added to the exploit college, by their names there.
+    # The idea documents the evaluator added to the exploit knowledge, by their names there.
     ideas: tuple[str, ...]
     reflected: Reflection | None
     reflection_note: str

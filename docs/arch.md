@@ -176,7 +176,7 @@ session of its own:
    for each run, and judges whether the success is real, by whether the privilege comes from
    the bug the CVE names, which another bug may serve. It is: the CVE is done, with the
    exploit and its documents; and if the exploit used a reusable idea that the exploit
-   college does not hold yet, the evaluator writes a document of that idea for the college.
+   knowledge does not hold yet, the evaluator writes a document of that idea.
    It is not: the round goes to the reflection as a failure.
 3. **Reflect.** After a failure, another independent agent reads what the rounds left: what
    was done poorly, what was not explored, which ideas are worth trying. If it judges that
@@ -196,12 +196,17 @@ session, and one that failed, on the network or on its quota, is started again f
 scratch, at most `attempts` times. A turn that runs out of time is cut and the session goes
 on from there.
 
-The exploit college, `<data_dir>/exp-college`, holds general, reusable ways of exploiting
-ACK kernels, one markdown document per idea and an index that says in which order to read
-them. Some are written by hand, from what public exploits show; some are written by an
-evaluator that saw an idea used, told so far as the idea goes and no further, so that no
-document gives away the answer to a CVE. The prompt of every agent names it, and every agent
-reads it before it plans.
+The knowledge of the project is kept in its repository, under `knowledge/`, and is meant to
+grow. `knowledge/exploit/` holds the general, reusable ways of exploiting ACK kernels, one
+markdown document to an idea and an index that says in which order to read them.
+`knowledge/devices/<release>/` holds what agents learned about one device by running code on
+it, one document to a subject. A device is named by its GKI release; what was learned on
+another release of the same branch, or on a device with the same Android image, mostly holds,
+so an agent reads those too and checks in a run what it leans on. Some documents are written
+by hand, from what public exploits show; some are written by agents: an evaluator that
+believes a success adds a document of an idea the knowledge lacks, told so far as the idea
+goes and no further, so that no document gives away the answer to a CVE. The prompt of every
+agent names the knowledge, and every agent reads it before it plans.
 
 The agent that writes works from an attacker's position. The exploit runs as an ordinary app,
 `untrusted_app`, with no permissions and nothing else, and everything has to come from there:
@@ -211,11 +216,11 @@ on a test device, an app or an adb shell. The agent may also run it as the shell
 around. That is a development aid and proves nothing: only what a run as an app proves is
 judged. What the attacker knows beforehand is the kernel's
 source, symbol table, configuration, and how its compiler laid out its types, the general ways
-of the exploit college, and what the web says about the bug; what an app can see and do on the
+of the exploit knowledge, and what the web says about the bug; what an app can see and do on the
 device it learns by running code there. The agents may search the web for what is known about
 the bug and for the general ways of exploiting kernels, and may not read an exploit or a proof
 of concept of the CVE at hand, not even to compare with: the exploit is the answer this work
-is to find. The first round of a CVE reads the college before the tree and keeps what the web
+is to find. The first round of a CVE reads the knowledge before the tree and keeps what the web
 has on the bug in `notes/round-1/RESEARCH.md`. The test bed gives what a device keeps: every
 run starts from one snapshot, so KASLR's slide is the same in every run, and the report of a
 run shows the kernel log, where an oops prints addresses. The three prompts say so, and that
@@ -253,6 +258,6 @@ was tried on and how the work ended: `exploited` when an evaluator believed a su
 `unexploitable` when a reflection judged that no round would help, `failed` when the rounds
 were used up. It says how many rounds and runs there were, the most a run proved, where the
 exploit and the materials of every round are, and which idea documents the evaluators added
-to the college. A row per round says how often its agent was started, what it claimed, what
+to the knowledge. A row per round says how often its agent was started, what it claimed, what
 the device proved, and what the evaluator and the reflection decided. A CVE with a record is
 left alone until it is named explicitly; one with rounds but no record is taken up again.

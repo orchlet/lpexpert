@@ -117,12 +117,12 @@ image on the kernel of a GKI release, in QEMU.
 - **Rounds.** `lpexpert.exploit` takes one CVE on one branch at a time, on the last affected
   release, with the kernel source in the branch's worktree, `lpx/System.map` and
   `lpx/gki.config` fetched from the release's build, and `lpx/types.h` from the device. All
-  three, and a copy of the college, are put there again as every agent starts: the tree is
+  three, and a copy of the knowledge, are put there again as every agent starts: the tree is
   as the last run left it when a CVE is taken up again, and the agent that writes has a
   shell. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
-     of the rounds before, the reflection on the last one, a copy of the exploit college, and
-     the web. The first round of a CVE is told to read the college before all else and then
+     of the rounds before, the reflection on the last one, a copy of the knowledge, and
+     the web. The first round of a CVE is told to read the knowledge before all else and then
      the web, one query at a time, for what is written about the bug itself, for how bugs
      like it were exploited elsewhere, and for what an app on Android may do, and to write
      what it finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after
@@ -184,8 +184,8 @@ image on the kernel of a GKI release, in QEMU.
   real rounds, told to search early in the third, each ended where the tree ends, with no
   kernel address; so the first round of a CVE was told to search before all else, with the
   CVE's id and `exploit`, and read a public proof of concept so long as it copied none. The
-  user drew the line elsewhere: the agents are to have general knowledge, which the college
-  holds, and not the answer, so since 2026-12-03 the first round reads the college before
+  user drew the line elsewhere: the agents are to have general knowledge, which the knowledge
+  holds, and not the answer, so since 2026-12-03 the first round reads it before
   all else and the web for the bug only. The search is rate-limited at the endpoint: a probe
   that sent five queries at once had four refused with `too_many_requests`, and the prompt
   says to send one at a time. It also says that a query answered by databases alone is not
@@ -200,27 +200,41 @@ image on the kernel of a GKI release, in QEMU.
   | `notes/round-N/WORK.md` | the exploit agent | What it tried and why, what each run showed, what it found about the kernel and the device, what it read on the web, what is left |
   | `notes/round-N/EVALUATION.md` | the evaluator | Whether the success is real, and why |
   | `notes/round-N/REFLECTION.md` | the reflection | What was done poorly, what was not explored: the feedback for the next round, or why the CVE cannot be exploited |
-  | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit college, when the success is real and the college lacks it |
+  | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit knowledge, when the success is real and the knowledge lacks it |
   | `notes/round-1/RESEARCH.md` | the exploit agent of the first round | What the web has on the bug and on how bugs like it were exploited elsewhere, each source with its address; no exploit or proof of concept of the CVE |
-  | `college/*.md` | lpexpert, read-only | A copy of the exploit college, made anew before every step |
+  | `knowledge/**/*.md` | lpexpert, read-only | A copy of the knowledge, made anew before every step |
   | `lpx/System.map`, `lpx/gki.config`, `lpx/types.h` | lpexpert, read-only | The kernel's symbol table, configuration, and types as its compiler laid them out, put there again before every step |
 
   The last words: the exploit agent's is `{"run": false, "outcome": "root | escaped | none",
   "summary"}`; the evaluator's `{"success": true | false, "summary", "ideas":
   ["<name>.md", ...]}`; the reflection's `{"again": true | false, "summary"}`.
-- **The exploit college.** `<data_dir>/exp-college` holds one markdown document per general,
-  reusable way of exploiting ACK kernels, and `index.md`, which the prompts name; it is
-  created when it does not exist. Its first eleven documents were written by hand on
-  2026-12-03 from four public Android exploits the user pointed at, which no agent is told
-  of: general ways only, with no CVE, no repository and no address in them. An evaluator
-  that believes a success asks whether the college describes the way the exploit works and,
-  where it does not, writes a document under `notes/round-N/ideas/` and names it in `ideas`;
-  it is told to tell the idea and no more of the exploit than shows it, since the steps from
-  this bug to the secrets are the answer to the CVE, which may be asked of another agent yet.
-  lpexpert checks that every document named is written, as it checks the evaluator's own, and
-  copies the documents into the college itself: no agent writes there. One whose name is
-  taken in the college is kept under the next free name of its stem. The ideas of an exploit
-  that did not succeed are not the college's.
+- **The knowledge.** `<root>/knowledge/` is part of the repository, in git, and is meant to
+  grow; `lpexpert.knowledge.Knowledge` is its door. Its first eleven documents were written by
+  hand on 2026-12-03 from four public Android exploits the user pointed at, which no agent is
+  told of: general ways only, with no CVE, no repository and no address in them.
+
+  | Under `knowledge/` | What | Written by |
+  | --- | --- | --- |
+  | `exploit/<idea>.md` | One general, reusable way of exploiting ACK kernels: the idea, what it needs from a kernel, how to recognize a bug it applies to, its pitfalls | By hand, or by an evaluator through lpexpert |
+  | `exploit/index.md` | What each document holds and in which order to read them | By hand; lpexpert appends a line to every document it adds |
+  | `devices/<release>/<subject>.md` | What running code on that device showed: what each user may do, how the kernel is built and laid out, how a run goes, what went wrong | By hand, or by agents through the tool |
+
+  A device is named by the tag of its GKI release, since that is what makes two devices
+  differ; the Android image follows from the branch, the tag's prefix. Every agent finds a
+  copy of the whole tree in its working directory as `knowledge/` when it starts
+  (`Knowledge.lend`), and reads it with its file tools. No agent writes the copy: what it
+  writes there is lost when the CVE is done.
+
+  **New ideas.** An evaluator that believes a success asks whether the knowledge describes the
+  way the exploit works and, where it does not, writes a document under `notes/round-N/ideas/`
+  and names it in `ideas`; it is told to tell the idea and no more of the exploit than shows
+  it, since the steps from this bug to the secrets are the answer to the CVE, which may be
+  asked of another agent yet. lpexpert checks that every document named is written, as it
+  checks the evaluator's own, and publishes the documents itself (`Knowledge.publish`): into
+  `exploit/`, under the next free name of the stem when the name is taken, and with a line
+  appended to the index, numbered as the list continues, made of the document's title and of
+  its first paragraph. The ideas of an exploit that did not succeed are not the knowledge's.
+
 - **Documents are checked.** After an agent's last word, lpexpert looks for its document. A
   last word without it gets the same session back with a message saying so, up to three
   times; a message that is not the JSON object asked for gets the same, with what was wrong.
@@ -328,7 +342,7 @@ image on the kernel of a GKI release, in QEMU.
   `round-N/` with the exploit's files and the round's documents; at the end `exploit/` with
   the files as the last round left them and `INDEX.md`, written by lpexpert: the status, the
   runs as an app and as the shell user, a line per round with what was claimed, what a run as
-  an app proved and what the runs as the shell user came to, the ideas added to the college,
+  an app proved and what the runs as the shell user came to, the ideas added to the knowledge,
   and a link to every document. Each CVE leaves the worktree as it found it.
 - **Interrupted.** A round is written to the store as it goes: that its agent was started,
   its last word, the verdicts. A run that stops, by an interrupt or a crash, leaves no
@@ -343,7 +357,7 @@ image on the kernel of a GKI release, in QEMU.
 - **Results.** An `exploit` row per CVE and branch: the release, the status (`exploited`,
   `unexploitable`, `failed`), the rounds, the runs as an app and as the shell user, the most
   a run of each proved, the last word on it, where the exploit and the materials are, and the
-  idea documents added to the college. An `exploit_round` row per round: how often its agent
+  idea documents added to the knowledge. An `exploit_round` row per round: how often its agent
   was started, what it claimed, what the device proved as an app and as the shell user, how
   many runs of each, the evaluator's verdict with its idea
   documents, and the reflection's decision, a line each. `report` shows the status, `show`
@@ -676,7 +690,7 @@ it. A connection is opened per call, so any thread may use the store.
 | `verdict` | CVE and branch | Current only while `cve_digest` equals the CVE's `digest`. |
 | `lpe` | affected CVE and branch | Dropped whenever its verdict is written again. |
 | `exploit` | CVE and branch | How the work on an exploit ended, with the absolute paths of its exploit and materials; never dropped with the verdict. |
-| `exploit_round` | CVE, branch, round | How many starts the agent of the round had, its last word, what the device proved as an app and what the runs as the shell user came to, the evaluator's verdict with the ideas it added to the college, the reflection's decision. Written as the round goes, so that an interrupted run is taken up again and the starts stay counted. |
+| `exploit_round` | CVE, branch, round | How many starts the agent of the round had, its last word, what the device proved as an app and what the runs as the shell user came to, the evaluator's verdict with the ideas it added to the knowledge, the reflection's decision. Written as the round goes, so that an interrupted run is taken up again and the starts stay counted. |
 | `backport` | Named commit and a commit that names it | Built from the ACK clone, see *Kernel trees*. |
 | `sync` | name | Bookkeeping: the last mirror head, the indexed tip of each branch, the schema version. |
 
@@ -864,9 +878,9 @@ in `notes/`.
 
 `lpexpert.claude.searching` adds `WebSearch` and `WebFetch` to the tools and a rule for each;
 the three agents of a round get it. `lpexpert.claude.without_shell` drops `Bash` and its
-rules, for the evaluator and the reflection. No agent writes in the exploit college: all
-three read a copy of it in the worktree, and an evaluator writes a new idea under its round's
-notes. `transcripts` is turned on for all three, since every turn but the first resumes the
+rules, for the evaluator and the reflection. No agent writes in the exploit knowledge itself:
+all three read a copy of it in the worktree, and an evaluator writes a new idea under its
+round's notes. `transcripts` is turned on for all three, since every turn but the first resumes the
 session before it. The sandbox and the git commands stay those of the table above.
 
 ## Project setup

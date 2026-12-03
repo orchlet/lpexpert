@@ -203,5 +203,5 @@
   command showed it, and that two agents had read a refusal as the end of their shell.
 - A prompt that has an agent look up what is published about the task it is tested on hands
   over the answer, whatever it says of copying: reading a solution is having it. Keep what is
-  general in a college written by hand from public work, check its kernel facts against the
+  general in knowledge written by hand from public work, check its kernel facts against the
   tree, and keep the solutions of the tasks out of every prompt and document an agent reads.
