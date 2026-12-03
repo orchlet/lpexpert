@@ -46,8 +46,11 @@ def guest(sock: socket.socket, *answers: bytes | None) -> None:
 
     def serve() -> None:
         for answer in answers:
-            found = MARKED.search(sock.recv(65536))
-            assert found is not None
+            seen = b""
+            while not (found := MARKED.search(seen)):
+                data = sock.recv(65536)
+                assert data, "the console was closed before its command came"
+                seen += data
             if answer is None:
                 continue
             asked = found[1].decode() + found[2].decode()
