@@ -4,6 +4,9 @@ Newest first.
 
 ## 2026-12-03
 
+- Take out of the prompt words that the commit before this left in twice: an edit anchored on
+  the end of a bullet replaced it with text that began in the middle of that bullet. The tests
+  of a prompt look for what it must say, not for what it says twice.
 - Tell the exploit agent what its shell runs and that a refusal speaks of one command.
   A probe of 50 commands found the sandbox letting through what only reads the working
   directory and refusing everything else as a whole; two agents of CVE-2026-43499 took one
