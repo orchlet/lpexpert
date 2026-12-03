@@ -162,14 +162,19 @@ image on the kernel of a GKI release, in QEMU.
   and so does each entry of `RUNS.md` and each column of `INDEX.md`; the prompts of the three
   agents say that such a run counts for nothing, since the shell user reads and enables what
   an app cannot. A shell run has secrets of its own, and the self-check of a device proves
-  that they are closed to the shell user too. On the device, root gives the exploit to the
-  shell user and plants the secrets, adbd gives up root for the run, and the shell user runs
-  the exploit in a session of its own; root comes back to collect, and only that session is
-  killed, since init's console runs as the same user. The run ends when the exploit has ended,
-  by a note that the leader of the session writes, and not when what the exploit left behind
-  has: the exploit gets no stdin and nothing waits for its session, because adbd answers a
-  command only once nothing holds what the command was given, and a child left behind held
-  that for good (a shell run whose exploit left one behind took 300 s).
+  that they are closed to the shell user too. On the device, one command of root's plants the
+  secrets and hands the exploit to the shell user, in the domain `shell`, by the `su` of a
+  userdebug build and a change of context (`su shell runcon u:r:shell:s0 sh`); the shell of
+  that user runs the exploit in a session of its own, from a script that root wrote; root
+  collects and kills what is left of the session, and nothing else of that user's, since
+  init's console runs as the same user. adbd used to give up root for the run and take it back
+  to collect, two restarts that cost twenty seconds of a thirty-second run and failed at
+  times; a device without that `su` is refused by the self-check. The run ends when the
+  exploit has ended, by a note that the leader of the session writes, and not when what the
+  exploit left behind has: the exploit gets no stdin and nothing waits for its session,
+  because adbd answers a command only once nothing holds what the command was given, and a
+  child left behind held that for good (a shell run whose exploit left one behind took
+  300 s; it takes 13 s now).
 - **What the test bed gives away.** Every run starts from one snapshot, so the kernel sits at
   the same addresses in every run, and the report of a run shows the kernel log, where an oops
   prints the addresses in its registers: an app on a device has neither. The reflection of the
@@ -246,9 +251,10 @@ image on the kernel of a GKI release, in QEMU.
     still hashes to `hash`; `hash` is `new` for a document that is to be made. The diff names
     the document in its `---` and `+++` lines. Its hunks are placed by their text and not by
     the numbers in their `@@` lines: the context and removed lines of a hunk have to be found
-    exactly once, as whole lines, and are replaced by its context and added lines. A hunk
-    that is not found, or that is found more than once, is refused with the reason, and
-    nothing of the diff is applied.
+    exactly once, as whole lines, and are replaced by its context and added lines; found in
+    more than one place, it is the one nearest to where the diff says. A hunk that is not
+    found, or that is found in more than one place with the diff not saying where, is refused
+    with the reason, and nothing of the diff is applied.
 
   Who may write where is decided by the server of each agent, from what lpexpert hands it when
   it starts: the exploit agent and the reflection may revise and make documents under

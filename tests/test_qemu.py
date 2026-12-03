@@ -281,8 +281,6 @@ class Guest(Adb):
         if "PLANT-FAILED" in script:
             return self.started(script)
         self.scripts.append(script)
-        if script.startswith(f"cd {SHELF}"):  # the shell user runs the exploit
-            return ""
         return report(
             self.mark(script),
             "12-02 06:22:29.416  4935  4958  I LPEX    : exit 7",
@@ -342,13 +340,27 @@ class ExecuteTests(unittest.TestCase):
             ),
         )
         self.assertEqual(guest.pushed, [(program, f"{SHELF}/exploit")])
-        start, ran, collect = guest.scripts
+        start, collect = guest.scripts
         self.assertEqual((guest.installed, guest.answered), ([], 0))
         self.assertIn(f"chown 2000:2000 {SHELF}/exploit && chmod 755 {SHELF}/exploit", start)
         self.assertIn(SECRETS["shell"].root, start)
-        self.assertIn(f"cd {SHELF}\n", ran)
+        # One command of root's hands the run to the shell user: adbd does not change user.
+        self.assertIn(f"su shell runcon u:r:shell:s0 sh {SHELF}/run.sh < /dev/null\n", start)
+        self.assertIn(f"cd {SHELF}\nrm -f session status\n", start)
         self.assertIn(f"{SHELF}/session", collect)
         self.assertNotIn("Uid:", collect)
+
+    def test_a_device_that_cannot_hand_the_exploit_to_the_shell_user_says_so(self):
+        class NoSu(Guest):
+            def shell(self, script: str, timeout: int) -> str:
+                return super().shell(script, timeout).replace("-START 0", "-START 1")
+
+        run = plugged(NoSu(), self.lab).execute(self.lab / "exploit", "shell")
+        self.assertEqual(
+            run.kernel,
+            "the device could not give the exploit to the shell user: chown, chmod or `su shell`"
+            " exited with status 1.",
+        )
 
     def test_every_run_is_judged_on_secrets_of_its_own(self):
         guest = Guest(lambda root, escaped: f"{root}\n{escaped}\n")

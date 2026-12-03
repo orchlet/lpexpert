@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-03
 
+- Run the exploit as the shell user without restarting adbd. adbd gave up root for the run
+  and took it back to collect, two restarts that cost twenty seconds of a thirty-second run
+  and failed at times; one command of root's now hands the run to the shell user in the domain
+  `shell`, by the `su` of a userdebug build and a change of context. A run of three seconds
+  takes 9 instead of 12, and one that leaves a child behind 13 instead of 30.
 - Give the runner app the Internet permission. Without it the kernel refuses an app every
   INET socket, as a probe of what an app may do on the lab showed, and a third of a kernel's
   attack surface needs sockets; any app is granted the permission for the asking. The prompts

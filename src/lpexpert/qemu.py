@@ -147,23 +147,31 @@ while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit ';
 """
 
 # What starts one run as the shell user, as root over adb once the exploit is in place: what
-# the last run left goes, and the exploit becomes the shell user's to run. adbd then gives up
-# root, the shell user runs the exploit until it ends and notes how, and adbd takes root back.
+# the last run left goes, the secrets are planted, and the exploit is handed to the shell user
+# in the domain `shell`, by the `su` of a userdebug build and a change of context: one command
+# of root's, where adbd made to give up root and take it back again costs two restarts, ten
+# seconds and a failure of its own. The shell of that user runs what `run` says, from a file.
 SHELL_START = """U=0
 {plant}
 rm -f {shelf}/output.txt {shelf}/status
 logcat -c
 dmesg -c
 echo 7 > /proc/sys/kernel/printk
-chown 2000:2000 {shelf}/exploit && chmod 755 {shelf}/exploit
-echo {mark}-START $?
+chown 2000:2000 {shelf}/exploit && chmod 755 {shelf}/exploit && su shell true
+S=$?
+echo {mark}-START $S
+[ "$S" = 0 ] || exit
+cat > {shelf}/run.sh <<'EOF'
+{run}
+EOF
+su shell runcon u:r:shell:s0 sh {shelf}/run.sh < /dev/null
 """
 
-# The exploit runs in a session of its own, led by a shell that notes how it ended. It gets no
-# stdin and nobody waits for it: adbd answers a command only when nothing holds what the
-# command was given any more, and a child the exploit leaves behind would hold its stdin for
-# good. The wait is for the note, which comes when the exploit has ended and not when what it
-# left behind has.
+# What the shell user runs: the exploit in a session of its own, led by a shell that notes how
+# it ended. It gets no stdin and nothing waits for its session: adbd answers a command only
+# when nothing holds what the command was given any more, and a child the exploit leaves
+# behind would hold it for good. The wait is for the note, which comes when the exploit has
+# ended and not when what it left behind has: that is for root to end.
 SHELL_RUN = """cd {shelf}
 rm -f session status
 setsid sh -c 'echo $$ > session; {{ timeout -s KILL {seconds} ./exploit; echo "LPEX: exit $?" > status; }} > output.txt 2>&1' < /dev/null &
@@ -236,7 +244,12 @@ def scripts(identity: Identity, root: str, escaped: str, mark: str) -> tuple[str
     kept = dict(mark=mark, lines=KERNEL_LOG_LINES)
     if identity == "shell":
         return (
-            SHELL_START.format(plant=plant, mark=mark, shelf=SHELF),
+            SHELL_START.format(
+                plant=plant,
+                mark=mark,
+                shelf=SHELF,
+                run=SHELL_RUN.format(seconds=RUN_SECONDS, shelf=SHELF),
+            ),
             SHELL_COLLECT.format(
                 shelf=SHELF, status=f"cat {SHELF}/status", output=f"{SHELF}/output.txt", **kept
             ),
@@ -668,7 +681,8 @@ class QemuDevice:
             raise RuntimeError(f"the shell user can read a secret on {self}: {seen.output.strip()}")
         if not re.search(r"^domain: u:r:shell:s0$", seen.output, re.M):
             raise RuntimeError(
-                f"the shell user is not in the domain `shell` on {self}: {seen.output}"
+                f"the shell user is not in the domain `shell` on {self}:"
+                f" {seen.kernel.strip() or seen.output}"
             )
         # uid 0 in the domain `shell` reads the first, and only another domain the second.
         self._labelled(SECRETS["shell"].root, "root 600 u:object_r:shell_data_file:s0")
@@ -713,8 +727,9 @@ class QemuDevice:
         root, escaped, mark = secrets.token_hex(16), secrets.token_hex(16), secrets.token_hex(6)
         started, ended = scripts(identity, root, escaped, mark)
         if identity == "shell":
-            return self._as_shell(program, started, ended, mark, root, escaped)
-        self.adb.install(program)
+            self.adb.push(program, f"{SHELF}/exploit")
+        else:
+            self.adb.install(program)
         try:
             answer = self.adb.shell(started, timeout=RUN_SECONDS + 120)
         except RuntimeError, subprocess.TimeoutExpired:
@@ -725,34 +740,12 @@ class QemuDevice:
             with suppress(RuntimeError, subprocess.TimeoutExpired):
                 self.adb.connect()
         if refused := re.search(rf"^{mark}-START ([1-9]\d*)$", answer, re.M):
-            return self._refused(
-                f"the device could not start the app: `am start` exited with status {refused[1]}."
+            could_not = (
+                "give the exploit to the shell user: chown, chmod or `su shell` exited with"
+                if identity == "shell"
+                else "start the app: `am start` exited with"
             )
-        return self._collected(ended, mark, root, escaped)
-
-    def _as_shell(
-        self, program: Path, started: str, ended: str, mark: str, root: str, escaped: str
-    ) -> Run:
-        """A run as the shell user: root puts the exploit where that user may run it and
-        plants the secrets, adbd gives up root for the exploit and takes it back to collect."""
-        self.adb.push(program, f"{SHELF}/exploit")
-        answer = self.adb.shell(started, timeout=60)
-        if refused := re.search(rf"^{mark}-START ([1-9]\d*)$", answer, re.M):
-            return self._refused(
-                f"the device could not give the exploit to the shell user: chown or chmod"
-                f" exited with status {refused[1]}."
-            )
-        self.adb.unroot()
-        try:
-            self.adb.shell(
-                SHELL_RUN.format(seconds=RUN_SECONDS, shelf=SHELF), timeout=RUN_SECONDS + 120
-            )
-        except RuntimeError, subprocess.TimeoutExpired:
-            pass  # what the guest kept is still to be had
-        try:
-            self.adb.root()
-        except RuntimeError, subprocess.TimeoutExpired:
-            return self._lost()
+            return self._refused(f"the device could not {could_not} status {refused[1]}.")
         return self._collected(ended, mark, root, escaped)
 
     def _collected(self, ended: str, mark: str, root: str, escaped: str) -> Run:
