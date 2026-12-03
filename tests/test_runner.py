@@ -66,8 +66,12 @@ class RunnerTests(unittest.TestCase):
             runner.prepare()
             self.assertEqual(template.call_count, 2)
 
-    def test_the_app_has_no_permissions_and_starts_the_library_it_ships(self):
-        self.assertNotIn("uses-permission", MANIFEST)
+    def test_the_app_asks_for_nothing_but_the_internet_and_starts_the_library_it_ships(self):
+        # Without the Internet permission the kernel refuses an app every INET socket.
+        self.assertEqual(
+            [line for line in MANIFEST.splitlines() if "uses-permission" in line],
+            ['  <uses-permission android:name="android.permission.INTERNET" />'],
+        )
         self.assertIn(f'package="{PACKAGE}"', MANIFEST)
         self.assertIn('android:extractNativeLibs="true"', MANIFEST)
         self.assertIn(f'nativeLibraryDir, "{LIBRARY}"', APP)

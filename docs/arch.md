@@ -221,7 +221,8 @@ and an evaluator also corrects what the work showed to be wrong; the steps from 
 the secrets are the answer to its CVE and stay out.
 
 The agent that writes works from an attacker's position. The exploit runs as an ordinary app,
-`untrusted_app`, with no permissions and nothing else, and everything has to come from there:
+`untrusted_app`, with no permission but the Internet and nothing else, and everything has to come
+from there:
 that is where a real attacker starts, and the stricter of the two places an exploit may start
 on a test device, an app or an adb shell. The agent may also run it as the shell user, uid
 2000, while it develops, to see what the kernel and the system give to code with room to look

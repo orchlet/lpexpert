@@ -144,7 +144,9 @@ image on the kernel of a GKI release, in QEMU.
   that sees no way as `unexploitable`. After the last round there is no reflection: there is
   no round left for its feedback.
 - **The attacker's position.** The exploit runs as an ordinary app, in `untrusted_app`: no
-  permissions, no capabilities, under the seccomp filter of an app. That is the stricter of
+  permission but the Internet, which any app is granted for the asking (the runner asks for
+  it, since without it the kernel refuses an app every INET socket), no capabilities, under
+  the seccomp filter of an app. That is the stricter of
   the two places an exploit may start on a test device, an app or an adb shell, and the one a
   real attacker has. The prompt tells the agent what it has: the source, the symbol table, and
   the configuration beforehand; the web; and what an app can see and do on the device, which

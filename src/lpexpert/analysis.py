@@ -715,7 +715,7 @@ LPE = """Assess whether one kernel CVE that affects one release of an Android GK
 {evidence}
 
 # How to assess
-Take the attacker to be an untrusted app: no permissions, confined by SELinux, on a device running this release. The triage is done; do not redo it.
+Take the attacker to be an untrusted app: no permission but the Internet, which any app is granted for the asking, confined by SELinux, on a device running this release. The triage is done; do not redo it.
 
 Settle three things in the order below and stop at the first that settles the potential: about fifteen tool calls are enough, and an app that cannot reach the code makes the rest moot.
 

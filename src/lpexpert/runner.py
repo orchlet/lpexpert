@@ -1,5 +1,6 @@
-"""The runner app: an APK with no permissions whose only act is to start an exploit that ships
-as its native library, so that the exploit runs as an app."""
+"""The runner app: an APK with no permission but the Internet, which any app is granted for
+the asking, whose only act is to start an exploit that ships as its native library, so that
+the exploit runs as an app."""
 
 import hashlib
 import shutil
@@ -33,6 +34,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
     android:versionCode="1"
     android:versionName="1">
   <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
+  <uses-permission android:name="android.permission.INTERNET" />
   <application
       android:allowBackup="false"
       android:extractNativeLibs="true"
