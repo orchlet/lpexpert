@@ -242,6 +242,18 @@ image on the kernel of a GKI release, in QEMU.
   no shell at all and file tools for `notes/` only: a probe of the sandbox found it letting a
   shell redirect into the worktree through without any rule, so with a shell a reviewer could
   have changed the exploit it was to judge.
+  What the shell of the exploit agent lets through, measured by a probe of 50 commands on
+  2026-12-03 (`/tmp/lpx-research/lpx/probe_shell.py`): `ls`, `cat`, `head`, `tail`, `grep`,
+  `wc`, `sed -n` by line numbers, `cut`, `sort`, `uniq`, `tr`, `find`, `stat`, `file`,
+  `printf`, `echo`, `which`, `id`, `uname`, `nproc`, `free`, `date`, and git; and a compound
+  command goes when each of its parts does. Refused, as a whole when part of a compound:
+  `awk`, every interpreter, `mkdir`, `touch`, `xxd`, `bc`, `xargs`, `env`, `command -v`,
+  every compiler and binary tool, a `sed` addressed by a regular expression, and every path
+  outside the working directory. The refusal says that permissions were denied because of
+  the permission mode; two exploit agents of CVE-2026-43499 took it for a closed shell and
+  said so in their documents, and the next round believed it. The prompt now says what the
+  shell runs and that a refusal speaks of the one command. The Read tool reads a range of a
+  file of any size by offset and limit, and refuses the whole of one over 256 KB.
 - **Turns, not a file to poll.** A run was first going to be asked for with a file and
   awaited with `sleep`. The CLI blocks a standalone `sleep` longer than a few seconds, and a
   resumed session was the shorter road: orchlet continues a backend session with a fixed
@@ -279,8 +291,9 @@ image on the kernel of a GKI release, in QEMU.
   (`bpftool` has no package, pahole needs an ELF file, and the package PyPI has is a toy),
   and from the source an agent counts offsets by hand: the reflection on the second round of
   CVE-2026-43499 found three offsets of `task_struct` wrong in the part of the exploit that
-  had never run. The prompt says that the listing is to search in, how (`sed -n '/^struct
-  task_struct {/,/^};/p' lpx/types.h`), and that it is not a header to include.
+  had never run. The prompt says that the listing is to search in, how (`grep -n -A 300
+  '^struct task_struct {' lpx/types.h`, and the Read tool from the line it names), and that
+  it is not a header to include.
 - **Order.** What every branch will do is settled before the first device boots: a CVE named
   with `--cve` is taken on each branch it was ever affected on, whatever its LPE potential,
   and the run stops at once when it lacks a verdict or an LPE assessment on one of them. The

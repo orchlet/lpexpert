@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-03
 
+- Tell the exploit agent what its shell runs and that a refusal speaks of one command.
+  A probe of 50 commands found the sandbox letting through what only reads the working
+  directory and refusing everything else as a whole; two agents of CVE-2026-43499 took one
+  refusal for a closed shell and gave up `grep` and `sed` for their rounds. The example for
+  reading the kernel's types is a `grep` now: the `sed` it named is one the sandbox
+  refuses.
 - Give every agent of a CVE the kernel's types as its compiler laid them out, as
   `lpx/types.h`: `lpexpert.btf` reads the BTF in the kernel's image and lists every
   typedef, struct, union, and enum as C with each member's offset, and the device makes

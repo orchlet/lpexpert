@@ -197,3 +197,7 @@
 - Text with braces of its own is no format string either. A `sed` address in a prompt
   template raised `KeyError: '/,/^'` at the first turn, and 43 tests failed at once. In a
   template filled with `format`, double every brace of the literal text.
+- The example a prompt gives is a command the agent will run: run it first as the agent
+  will. The prompt told the agent to print a type with a `sed` addressed by a regular
+  expression, which the sandbox refuses; a probe of 50 commands through the backend's own
+  command showed it, and that two agents had read a refusal as the end of their shell.
