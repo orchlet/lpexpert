@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-03
 
+- End a run as the shell user when the exploit has ended, and not when everything it left
+  behind has. adbd answers a command only once nothing holds what the command was given, and
+  a child that the exploit left behind held its stdin: on the lab such a run never came back
+  and ran into the limit of 300 s. The exploit gets no stdin now, the script waits for the
+  note of its end, and what is left of its session is killed when root collects. Two tests
+  run the two scripts under a shell of the host, with a shell script for the exploit.
 - Send no agent to a public exploit of the CVE it works on. The first round had searched the
   CVE's id with `exploit`, and every agent could read a proof of concept so long as it copied
   none; the user wants the agents to have general knowledge, not the answer. The college now

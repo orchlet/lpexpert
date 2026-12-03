@@ -163,7 +163,11 @@ image on the kernel of a GKI release, in QEMU.
   that they are closed to the shell user too. On the device, root gives the exploit to the
   shell user and plants the secrets, adbd gives up root for the run, and the shell user runs
   the exploit in a session of its own; root comes back to collect, and only that session is
-  killed, since init's console runs as the same user.
+  killed, since init's console runs as the same user. The run ends when the exploit has ended,
+  by a note that the leader of the session writes, and not when what the exploit left behind
+  has: the exploit gets no stdin and nothing waits for its session, because adbd answers a
+  command only once nothing holds what the command was given, and a child left behind held
+  that for good (a shell run whose exploit left one behind took 300 s).
 - **What the test bed gives away.** Every run starts from one snapshot, so the kernel sits at
   the same addresses in every run, and the report of a run shows the kernel log, where an oops
   prints the addresses in its registers: an app on a device has neither. The reflection of the

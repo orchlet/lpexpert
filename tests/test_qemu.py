@@ -5,6 +5,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from collections.abc import Callable
 from pathlib import Path
@@ -16,6 +17,8 @@ from lpexpert.cuttlefish import Image
 from lpexpert.qemu import (
     ADB_PORT,
     CHATTER,
+    SHELL_RUN,
+    UNSESSION,
     Adb,
     Console,
     DeviceSettings,
@@ -412,6 +415,64 @@ class ExecuteTests(unittest.TestCase):
         self.assertIn("Unable to handle kernel paging request", run.kernel)
         self.assertNotIn("servicemanager", run.kernel)
         self.assertNotIn("ot-daemon", run.kernel)
+
+
+class ShellRunTests(unittest.TestCase):
+    """The scripts of a run as the shell user, run by a shell of this host as the guest's runs
+    them. The exploit is a shell script here, and what adbd gives a command stays open until
+    the script has returned."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.shelf = Path(temporary.name)
+
+    def exploit(self, lines: str) -> None:
+        program = self.shelf / "exploit"
+        program.write_text(f"#!/bin/sh\n{lines}\n")
+        program.chmod(0o755)
+
+    def ran(self, seconds: int) -> tuple[float, str, str]:
+        """How long the guest's wait took, what it noted, and what the exploit printed."""
+        held = os.pipe()[0]
+        self.addCleanup(os.close, held)
+        started = time.monotonic()
+        script = SHELL_RUN.format(seconds=seconds, shelf=self.shelf)
+        subprocess.run(["sh", "-c", script], stdin=held, capture_output=True, check=False)
+        took = time.monotonic() - started
+        return (
+            took,
+            (self.shelf / "status").read_text(),
+            (self.shelf / "output.txt").read_text(),
+        )
+
+    def test_a_run_ends_when_the_exploit_ends_though_it_left_a_child_behind(self):
+        self.exploit('sleep 1000 &\necho "left $! behind"\ncat > /dev/null\nexit 7')
+        took, noted, printed = self.ran(60)
+        self.assertLess(took, 30)
+        self.assertEqual(noted, "LPEX: exit 7\n")
+        found = re.search(r"^left (\d+) behind$", printed, re.M)
+        assert found is not None, printed
+        left = int(found[1])
+        bystander = subprocess.Popen(["sleep", "1000"])
+        self.addCleanup(bystander.kill)
+        self.assertTrue(Path(f"/proc/{left}").exists())
+
+        subprocess.run(["sh", "-c", UNSESSION.format(shelf=self.shelf)], check=False)
+
+        for _ in range(50):  # a killed orphan stays until the one that took it in reaps it
+            if not Path(f"/proc/{left}").exists():
+                break
+            time.sleep(0.1)
+        self.assertFalse(Path(f"/proc/{left}").exists())
+        self.assertIsNone(bystander.poll())
+
+    def test_a_run_stops_an_exploit_that_does_not_end(self):
+        self.exploit("sleep 1000")
+        took, noted, _ = self.ran(3)
+        self.assertGreaterEqual(took, 3)
+        self.assertLess(took, 15)
+        self.assertRegex(noted, r"LPEX: exit (?!0\n)\d+\n")
 
 
 class Oracle(Adb):

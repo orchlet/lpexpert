@@ -148,7 +148,7 @@ while [ "$(date +%s)" -lt "$end" ] && ! logcat -d -s LPEX:I | grep -q ': exit ';
 
 # What starts one run as the shell user, as root over adb once the exploit is in place: what
 # the last run left goes, and the exploit becomes the shell user's to run. adbd then gives up
-# root, the shell runs the exploit and notes how it ended, and adbd takes root back.
+# root, the shell user runs the exploit until it ends and notes how, and adbd takes root back.
 SHELL_START = """U=0
 {plant}
 rm -f {shelf}/output.txt {shelf}/status
@@ -159,8 +159,16 @@ chown 2000:2000 {shelf}/exploit && chmod 755 {shelf}/exploit
 echo {mark}-START $?
 """
 
+# The exploit runs in a session of its own, led by a shell that notes how it ended. It gets no
+# stdin and nobody waits for it: adbd answers a command only when nothing holds what the
+# command was given any more, and a child the exploit leaves behind would hold its stdin for
+# good. The wait is for the note, which comes when the exploit has ended and not when what it
+# left behind has.
 SHELL_RUN = """cd {shelf}
-setsid sh -c 'echo $$ > session; {{ timeout -s KILL {seconds} ./exploit; echo "LPEX: exit $?" > status; }} > output.txt 2>&1'
+rm -f session status
+setsid sh -c 'echo $$ > session; {{ timeout -s KILL {seconds} ./exploit; echo "LPEX: exit $?" > status; }} > output.txt 2>&1' < /dev/null &
+end=$(( $(date +%s) + {seconds} + 15 ))
+while [ "$(date +%s)" -lt "$end" ] && [ ! -s status ]; do sleep 1; done
 """
 
 # For a run of the app: everything that runs as the app's user is killed but the app itself,
