@@ -235,6 +235,50 @@ image on the kernel of a GKI release, in QEMU.
   appended to the index, numbered as the list continues, made of the document's title and of
   its first paragraph. The ideas of an exploit that did not succeed are not the knowledge's.
 
+  **Revisions, with compare-and-swap.** Everything else is written through two tools of
+  lpexpert's that every agent of a CVE has, `read` and `revise`, of the MCP server
+  `lpexpert.knowledge`:
+  - `read(path)` gives a document of the knowledge as it is, under `knowledge/`, with the hash
+    of its content (SHA-256, as hex) on its first line.
+  - `revise(hash, diff)` applies a unified diff to that document, and only while its content
+    still hashes to `hash`; `hash` is `new` for a document that is to be made. The diff names
+    the document in its `---` and `+++` lines. Its hunks are placed by their text and not by
+    the numbers in their `@@` lines: the context and removed lines of a hunk have to be found
+    exactly once, as whole lines, and are replaced by its context and added lines. A hunk
+    that is not found, or that is found more than once, is refused with the reason, and
+    nothing of the diff is applied.
+
+  Who may write where is decided by the server of each agent, from what lpexpert hands it when
+  it starts: the exploit agent and the reflection may revise and make documents under
+  `devices/<release>/` of their own device; the evaluator those, and `exploit/` too. A path
+  is refused that is not a `.md` file in one of those places, and a document through a link.
+
+  The race is between processes that know nothing of each other: every agent has a server of
+  its own, and lpexpert publishes in its own process. A daemon that would take every request
+  was considered and not built: it would be one more process to start, to watch, and to lose
+  to a crash, and a socket to keep from the agents, for what an operating system already
+  gives. `revise` and `publish` hold one exclusive lock, `flock` on the knowledge directory
+  itself, from reading the document to having written it, and write by a new file renamed over
+  the old, so that a reader never sees half of one. Compare and write are thereby one step
+  across every process, and the hash is what tells the second of two revisers that it lost
+  the race. `read` takes no lock: the content and the hash it gives are of the same bytes,
+  since a document is never written in place.
+
+  The server is a subprocess of the CLI, started by `--mcp-config` as `python -I
+  <src>/lpexpert/knowledge.py --write <area>...`: the module's own file, which needs nothing
+  of the package, in isolated mode, since it starts in the agent's working directory, where
+  the agent can put a module of its own. It speaks the subset of MCP that a stdio server with
+  tools needs, `initialize`, `tools/list` and `tools/call`, in a hundred lines, rather than
+  depending on an SDK that brings a web server along. The CLI is given the two tools in
+  `--allowedTools` as `mcp__knowledge__read` and `mcp__knowledge__revise` (`lpexpert.claude.
+  knowing`). What each agent may write follows from what the work is for: the exploit agent
+  and the reflection revise and make documents under `devices/<release>/` of their device,
+  the evaluator those and `exploit/`; the prompts say what to put there, what a run showed
+  about the device and no word of the CVE's exploit, and, for the evaluator, that a document
+  of `exploit/` which the exploit showed to be wrong is revised when the success is real.
+  A probe of the seven cases through the real CLI (read, make, revise, a revision refused for
+  staleness, one refused for its place, a path out of the tree) had each answered as meant,
+  in 84 seconds for $0.18.
 - **Documents are checked.** After an agent's last word, lpexpert looks for its document. A
   last word without it gets the same session back with a message saying so, up to three
   times; a message that is not the JSON object asked for gets the same, with what was wrong.
@@ -860,6 +904,7 @@ with the setting, it answered that it remembered none.
 | `sandbox` | `true` | Confinement above, including the startup check |
 | `transcripts` | `false` | Keep each agent session under `~/.claude/projects`, about 0.5 MB, for `claude --resume <id>` |
 | `extra_args` | empty | Verbatim CLI arguments, for instance `--effort medium` or `--bare` |
+| `mcp` | empty | MCP servers the CLI starts for the agent, each a program with its arguments; they go in `--mcp-config` |
 
 `--bare` leaves out hooks, plugins, auto-memory, and `CLAUDE.md` discovery, and reads
 neither OAuth nor the keychain: it needs `ANTHROPIC_API_KEY` or an `apiKeyHelper`, which
@@ -878,10 +923,13 @@ in `notes/`.
 
 `lpexpert.claude.searching` adds `WebSearch` and `WebFetch` to the tools and a rule for each;
 the three agents of a round get it. `lpexpert.claude.without_shell` drops `Bash` and its
-rules, for the evaluator and the reflection. No agent writes in the exploit knowledge itself:
-all three read a copy of it in the worktree, and an evaluator writes a new idea under its
-round's notes. `transcripts` is turned on for all three, since every turn but the first resumes the
-session before it. The sandbox and the git commands stay those of the table above.
+rules, for the evaluator and the reflection. `lpexpert.claude.knowing` adds the knowledge
+server and the rule for each of its two tools, given the areas the agent may revise; the
+three agents of a round get it (*The knowledge*). No agent writes the copy of the knowledge
+in its worktree: an evaluator writes a new idea under its round's notes, and everything else
+goes through the tools. `transcripts` is turned on for all three, since every turn but the
+first resumes the session before it. The sandbox and the git commands stay those of the table
+above.
 
 ## Project setup
 

@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -13,11 +14,13 @@ from orchlet.errors import BackendError, ConfigurationError
 from orchlet.models import AgentRequest
 from orchlet.runners import CancellationToken
 
+from lpexpert import claude
 from lpexpert.claude import (
     SANDBOX,
     ClaudeBackend,
     ClaudeSettings,
     searching,
+    knowing,
     without_shell,
     writing,
 )
@@ -158,6 +161,75 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         allowed = command[command.index("--allowedTools") + 1 :]
         self.assertFalse(any(rule.startswith("Bash(") for rule in allowed), allowed)
         self.assertTrue(any(rule.startswith("Edit(") for rule in allowed), allowed)
+
+    def test_an_agent_that_may_revise_the_knowledge_gets_lpexpert_s_server_and_its_two_tools(
+        self,
+    ):
+        settings = knowing(ClaudeSettings(), "devices/b1_r2", "exploit")
+        command = ClaudeBackend(settings, executable=self.executable).command("s", resume=False)
+        servers = json.loads(option(command, "--mcp-config"))["mcpServers"]
+        self.assertEqual(
+            servers,
+            {
+                "knowledge": {
+                    "type": "stdio",
+                    "command": sys.executable,
+                    "args": [
+                        "-I",
+                        str(Path(claude.__file__).with_name("knowledge.py")),
+                        "--write",
+                        "devices/b1_r2",
+                        "--write",
+                        "exploit",
+                    ],
+                }
+            },
+        )
+        allowed = command[command.index("--allowedTools") + 1 :]
+        self.assertEqual(allowed.count("mcp__knowledge__read"), 1)
+        self.assertEqual(allowed.count("mcp__knowledge__revise"), 1)
+        plain = ClaudeBackend(ClaudeSettings(), executable=self.executable)
+        self.assertNotIn("--mcp-config", plain.command("s", resume=False))
+
+    def test_the_server_of_the_command_answers_over_its_streams(self):
+        """The command is what the CLI runs; the server is asked as the CLI asks it."""
+        settings = knowing(ClaudeSettings(), "devices/b1_r2")
+        backend = ClaudeBackend(settings, executable=self.executable)
+        server = json.loads(option(backend.command("s", resume=False), "--mcp-config"))[
+            "mcpServers"
+        ]["knowledge"]
+        requests = [
+            {
+                "jsonrpc": "2.0",
+                "id": 0,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-06-18"},
+            },
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "read", "arguments": {"path": "exploit/index.md"}},
+            },
+        ]
+        run = subprocess.run(
+            [server["command"], *server["args"]],
+            input="".join(json.dumps(request) + "\n" for request in requests),
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+        replies = [json.loads(line) for line in run.stdout.splitlines()]
+        self.assertEqual([reply["id"] for reply in replies], [0, 1, 2])
+        self.assertEqual(
+            [tool["name"] for tool in replies[1]["result"]["tools"]], ["read", "revise"]
+        )
+        text = replies[2]["result"]["content"][0]["text"]
+        self.assertTrue(text.startswith("hash: "), text[:80])
+        self.assertIn("# The exploit knowledge", text)
 
     def test_the_sandbox_is_confirmed_before_any_turn(self):
         ClaudeBackend(executable=self.executable)

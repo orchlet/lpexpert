@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 
 from . import analysis, exploit, lore, qemu
-from .claude import ClaudeBackend, searching, without_shell, writing
+from .claude import ClaudeBackend, searching, knowing, without_shell, writing
 from .config import Config, load_config
 from .git import GitError
 from .kernel import KernelTrees
@@ -49,10 +49,14 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
 def backend(config: Config) -> Callable[..., ClaudeBackend]:
     """The agent backend for a worktree; given directories in it, one that may also write
     there; without ``shell`` one without the read-only git commands; with ``web`` one that may
-    also search it."""
+    also search it; with ``knows``, the areas of the knowledge it may revise."""
 
     def built(
-        worktree: Path, *directories: Path, shell: bool = True, web: bool = False
+        worktree: Path,
+        *directories: Path,
+        shell: bool = True,
+        web: bool = False,
+        knows: Sequence[str] = (),
     ) -> ClaudeBackend:
         settings = config.claude
         if not shell:
@@ -61,6 +65,8 @@ def backend(config: Config) -> Callable[..., ClaudeBackend]:
             settings = writing(settings, *directories)
         if web:
             settings = searching(settings)
+        if knows:
+            settings = knowing(settings, *knows)
         return ClaudeBackend(settings, cwd=worktree)
 
     return built

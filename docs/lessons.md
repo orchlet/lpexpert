@@ -205,3 +205,12 @@
   over the answer, whatever it says of copying: reading a solution is having it. Keep what is
   general in knowledge written by hand from public work, check its kernel facts against the
   tree, and keep the solutions of the tasks out of every prompt and document an agent reads.
+- A shared document needs its check and its write in one step. To read a hash and to write
+  later is to lose whatever was written in between, however carefully the hash is compared: a
+  lock of the operating system, held from the comparison to the rename, makes the two one
+  step across every process, and the hash tells the loser that it lost. A daemon would have
+  serialized the same requests at the price of a process to start, to watch and to lose.
+- A Python in isolated mode finds the package that is installed, not the one under test: the
+  editable installation points at one checkout, so a module added in a worktree was not there,
+  and a server of the project's failed to start. Run a server as the file it is when it needs
+  nothing else of the package.

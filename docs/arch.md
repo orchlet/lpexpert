@@ -208,6 +208,18 @@ believes a success adds a document of an idea the knowledge lacks, told so far a
 goes and no further, so that no document gives away the answer to a CVE. The prompt of every
 agent names the knowledge, and every agent reads it before it plans.
 
+Agents read a copy and write through a tool. Each finds a copy of the knowledge in its
+working directory when it starts, and writes through one tool of lpexpert's, which takes the
+hash of a document as the agent last read it and a diff. The diff is applied only while the
+document still has that hash, and comparing the hash with writing the document is one step,
+which a lock of the operating system makes of it: every process that writes the knowledge
+takes it, the tool of any number of agents and lpexpert itself among them, and no process
+needs to know of any other. Two agents that revise one document at once therefore cannot lose
+one another's work: the one to come second is told that the document has changed, reads it
+again, and revises again. What an agent writes there is what runs showed about the device,
+and an evaluator also corrects what the work showed to be wrong; the steps from one bug to
+the secrets are the answer to its CVE and stay out.
+
 The agent that writes works from an attacker's position. The exploit runs as an ordinary app,
 `untrusted_app`, with no permissions and nothing else, and everything has to come from there:
 that is where a real attacker starts, and the stricter of the two places an exploit may start

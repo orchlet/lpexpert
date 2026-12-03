@@ -4,6 +4,15 @@ Newest first.
 
 ## 2026-12-03
 
+- Let agents revise the knowledge through a tool that takes a hash and a diff: the revision
+  is applied only while the document still has the hash the agent read, so that two agents
+  revising one document cannot lose each other's work. The user asked for this for the
+  evaluator, which may now correct a document of the knowledge that an exploit showed to be
+  wrong, and for what agents learn about a device. The check and the write are one step,
+  under a lock of the operating system that every writer takes in whatever process; a daemon
+  was considered and not built. The tools are `read` and `revise` of an MCP server of
+  lpexpert's, `python -I lpexpert/knowledge.py`, given to every agent of a round with the
+  areas it may write.
 - Move the knowledge into the repository, as `knowledge/`: the exploit college, now
   `knowledge/exploit/`, and `knowledge/devices/<release>/` for what agents learn about a
   device. The user wants it to keep growing, as what the project is for, and in git; it was

@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 import uuid
 from dataclasses import replace
 from os import PathLike
@@ -53,6 +54,17 @@ _GIT = (
 )
 
 
+class McpServer(BaseModel):
+    """An MCP server the CLI starts for the agent: a program it runs, and talks to over the
+    program's streams."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str
+    command: str
+    args: tuple[str, ...] = ()
+
+
 class ClaudeSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -63,10 +75,13 @@ class ClaudeSettings(BaseModel):
     sandbox: StrictBool = True
     transcripts: StrictBool = False
     extra_args: tuple[str, ...] = ()
+    mcp: tuple[McpServer, ...] = ()
 
 
 # The CLI's own tools for the web. They are refused unless a rule lets them through.
 WEB = ("WebSearch", "WebFetch")
+# The two tools of the knowledge server, as the CLI names an MCP tool: of the server, then of it.
+KNOWLEDGE_TOOLS = ("mcp__knowledge__read", "mcp__knowledge__revise")
 
 
 def searching(settings: ClaudeSettings) -> ClaudeSettings:
@@ -114,6 +129,26 @@ def writing(settings: ClaudeSettings, *directories: Path) -> ClaudeSettings:
             "tools": (*settings.tools, "Write", "Edit"),
             "allowed_tools": (*settings.allowed_tools, *within),
             "transcripts": True,
+        }
+    )
+
+
+def knowing(settings: ClaudeSettings, *areas: str) -> ClaudeSettings:
+    """The settings of an agent that may also read the project's knowledge as it is and revise
+    what lies under ``areas`` of it, with the two tools of lpexpert's MCP server ``knowledge``.
+    The server is the module's own file, run in isolated mode: it starts in the agent's
+    working directory, where the agent may have put a module of its own, and it needs nothing
+    of the package."""
+    args = (
+        "-I",
+        str(Path(__file__).with_name("knowledge.py")),
+        *(part for area in areas for part in ("--write", area)),
+    )
+    server = McpServer(name="knowledge", command=sys.executable, args=args)
+    return settings.model_copy(
+        update={
+            "mcp": (*settings.mcp, server),
+            "allowed_tools": (*settings.allowed_tools, *KNOWLEDGE_TOOLS),
         }
     )
 
@@ -190,6 +225,24 @@ class ClaudeBackend(AgentBackend):
             "--setting-sources",
             "user",
             "--strict-mcp-config",
+        ]
+        if settings.mcp:
+            command += [
+                "--mcp-config",
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            server.name: {
+                                "type": "stdio",
+                                "command": server.command,
+                                "args": list(server.args),
+                            }
+                            for server in settings.mcp
+                        }
+                    }
+                ),
+            ]
+        command += [
             "--tools",
             ",".join(settings.tools),
         ]
