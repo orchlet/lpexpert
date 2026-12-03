@@ -10,6 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
+from lpexpert import btf
 from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, Run
 from lpexpert.cuttlefish import Image
 from lpexpert.qemu import (
@@ -29,6 +30,7 @@ from lpexpert.runner import Runner
 from lpexpert.splice import Splice
 from lpexpert.toolchain import Toolchain
 from orchlet.checkpoints import fingerprint
+from test_btf import kernel
 
 MARK = "a1b2c3d4e5f6"
 MARKED = re.compile(rb'echo "(LPX\d{5})""(\d{4}END)"\$\?')
@@ -475,6 +477,29 @@ class FingerprintTests(unittest.TestCase):
     def test_orchlet_can_tell_a_device_from_another_though_one_holds_a_lock(self):
         self.assertEqual(fingerprint(self.device("b1_r1")), fingerprint(self.device("b1_r1")))
         self.assertNotEqual(fingerprint(self.device("b1_r1")), fingerprint(self.device("b1_r2")))
+
+
+class TypesTests(unittest.TestCase):
+    def test_the_types_of_the_kernel_are_listed_in_the_lab_from_its_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            splice = Splice(
+                Image(root / "cuttlefish", 1), "b1_r1", 1, root / "gki", root / "splice"
+            )
+            splice.kernel.parent.mkdir(parents=True)
+            # A kernel image starts as every EFI application does.
+            splice.kernel.write_bytes(b"MZ" + kernel().bytes())
+            device = QemuDevice(
+                DeviceSettings(),
+                splice,
+                root / "lab",
+                Runner(root / "runner"),
+                Toolchain(root / "toolchain"),
+            )
+            device.lab.mkdir(parents=True)
+            listed = device.types()
+            self.assertEqual(listed, root / "lab" / "b1_r1" / "types.h")
+            self.assertEqual(listed.read_text(), btf.listing(kernel().bytes()))
 
 
 if __name__ == "__main__":

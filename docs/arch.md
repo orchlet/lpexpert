@@ -164,11 +164,12 @@ exploit for the last affected release and prove it on a device, in rounds, each 
 session of its own:
 
 1. **Exploit.** An agent works in the branch's worktree at that release, with the kernel's
-   symbol table and configuration, the LPE assessment, and what the rounds before left. It
-   puts the exploit's C files in `exploit/` and ends its turns with requests to run; the
-   harness compiles them, runs the result on the device as an untrusted app, and answers
-   with what the exploit printed, how it ended, and the end of the kernel log. The agent goes
-   on until it gives its last word, success or failure, and writes an account of the round.
+   symbol table, configuration, and types as its compiler laid them out, the LPE assessment,
+   and what the rounds before left. It puts the exploit's C files in `exploit/` and ends its
+   turns with requests to run; the harness compiles them, runs the result on the device as an
+   untrusted app, and answers with what the exploit printed, how it ended, and the end of the
+   kernel log. The agent goes on until it gives its last word, success or failure, and writes
+   an account of the round.
 2. **Evaluate.** When the agent says it succeeded, or the device saw a secret in one of the
    runs, an independent agent reads the exploit, the account, and what the device reported
    for each run, and judges whether the success is real. It is: the CVE is done, with the
@@ -201,8 +202,9 @@ The agent that writes works from an attacker's position. The exploit runs as an 
 `untrusted_app`, with no permissions and nothing else, and everything has to come from there:
 that is where a real attacker starts, and the stricter of the two places an exploit may start
 on a test device, an app or an adb shell. What the attacker knows beforehand is the kernel's
-source, symbol table, and configuration, and what the web says about the bug; what an app
-can see and do on the device it learns by running code there. The agents may search the web
+source, symbol table, configuration, and how its compiler laid out its types, and what the
+web says about the bug; what an app can see and do on the device it learns by running code
+there. The agents may search the web
 but may not copy an exploit someone else wrote; the first round of a CVE searches it before
 it reads the tree and keeps what it finds in `notes/round-1/RESEARCH.md`. The test bed gives what a device keeps: every
 run starts from one snapshot, so KASLR's slide is the same in every run, and the report of a

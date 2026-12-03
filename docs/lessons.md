@@ -188,3 +188,12 @@
   two-minute probe found on the web what they lacked. Put what has to come first first, as
   the first thing the prompt asks; and try the tool the way an agent will: five queries sent
   at once had four refused.
+- Knowledge that an agent has to dig out of its materials is time spent and errors
+  made. The exploit agents had the kernel's source and its configuration and counted
+  struct offsets by hand; the reflection on the second round of CVE-2026-43499 found three
+  offsets of `task_struct` wrong, in the part of the exploit that had never run. The kernel
+  says its layouts itself, in the BTF its image carries. Before a long run, ask what the
+  prompt makes the agent derive, and whether something on disk already says it.
+- Text with braces of its own is no format string either. A `sed` address in a prompt
+  template raised `KeyError: '/,/^'` at the first turn, and 43 tests failed at once. In a
+  template filled with `format`, double every brace of the literal text.

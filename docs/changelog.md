@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-03
 
+- Give every agent of a CVE the kernel's types as its compiler laid them out, as
+  `lpx/types.h`: `lpexpert.btf` reads the BTF in the kernel's image and lists every
+  typedef, struct, union, and enum as C with each member's offset, and the device makes
+  the listing once per lab. The agents had the source and counted offsets by hand; the
+  reflection on the second round of CVE-2026-43499 found three offsets of `task_struct`
+  wrong in the part of the exploit that had never run.
 - Make 900 seconds the default turn limit of the exploit stage, the value every real run of
   the rounds was made with; 1800 was never run. In six real rounds the first turn always ran
   into the cut in one long think, and the agent took a minute or two to think again and go

@@ -115,10 +115,11 @@ image on the kernel of a GKI release, in QEMU.
 ### Exploit
 
 - **Rounds.** `lpexpert.exploit` takes one CVE on one branch at a time, on the last affected
-  release, with the kernel source in the branch's worktree and `lpx/System.map` and
-  `lpx/gki.config` fetched from the release's build. Both, and a copy of the college, are
-  put there again as every agent starts: the tree is as the last run left it when a CVE is
-  taken up again, and the agent that writes has a shell. A round is this:
+  release, with the kernel source in the branch's worktree, `lpx/System.map` and
+  `lpx/gki.config` fetched from the release's build, and `lpx/types.h` from the device. All
+  three, and a copy of the college, are put there again as every agent starts: the tree is
+  as the last run left it when a CVE is taken up again, and the agent that writes has a
+  shell. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
      of the rounds before, the reflection on the last one, a copy of the exploit college, and
      the web. The first round of a CVE is told to search the web before it reads the tree,
@@ -185,7 +186,7 @@ image on the kernel of a GKI release, in QEMU.
   | `notes/round-N/ideas/<name>.md` | the evaluator | An idea for the exploit college, when the success is real and the college lacks it |
   | `notes/round-1/RESEARCH.md` | the exploit agent of the first round | What the web has on the CVE and on how bugs like it were exploited, each source with its address |
   | `college/*.md` | lpexpert, read-only | A copy of the exploit college, made anew before every step |
-  | `lpx/System.map`, `lpx/gki.config` | lpexpert, read-only | The kernel's symbol table and configuration, put there again before every step |
+  | `lpx/System.map`, `lpx/gki.config`, `lpx/types.h` | lpexpert, read-only | The kernel's symbol table, configuration, and types as its compiler laid them out, put there again before every step |
 
   The last words: the exploit agent's is `{"run": false, "outcome": "root | escaped | none",
   "summary"}`; the evaluator's `{"success": true | false, "summary", "ideas":
@@ -261,6 +262,24 @@ image on the kernel of a GKI release, in QEMU.
   cost 35 to 800 seconds of thinking and nothing else, and a round lost 8 to 22 per cent of
   its time to its first turn. A longer limit would have let that first think finish, at the
   same wall-clock, since the first run came 1 to 4 minutes after the cut either way.
+- **The kernel's types.** A kernel built with `CONFIG_DEBUG_INFO_BTF` carries BTF, the table
+  of every type as its compiler laid it out, each member's offset included; GKI releases are
+  built with it, and a device shows the table as `/sys/kernel/btf/vmlinux`. `lpexpert.btf`
+  finds it in the kernel image by its header, the one place that is (asserted), reads it,
+  and lists every typedef, struct, union, and enum as C: a member to a line, with its
+  offset in bytes from the start of the outermost type in a comment at the end of the line.
+  A member whose type has no name of its own is written in its place, a bit field's place
+  is in bits, an integer goes by its width and signedness (a GKI build calls its integer
+  types `DW_ATE_unsigned_8` and the like), and a type that the BTF defines twice alike is
+  listed once: the BTF of a GKI kernel has 165 such. The device makes the listing once per
+  lab, `<data_dir>/android/lab/<tag>/types.h` (3.8 MB in 119,000 lines for
+  `android16-6.12-2025-09_r35`, in 0.4 seconds), and every agent of a CVE finds it as
+  `lpx/types.h`. No tool on the host reads a raw BTF blob (`bpftool` has no package, pahole
+  needs an ELF file, and the package PyPI has is a toy), and from the source an agent
+  counts offsets by hand: the reflection on the second round of CVE-2026-43499 found three
+  offsets of `task_struct` wrong in the part of the exploit that had never run. The prompt
+  says that the listing is to search in, how (`sed -n '/^struct task_struct {/,/^};/p'
+  lpx/types.h`), and that it is no header to include.
 - **Order.** What every branch will do is settled before the first device boots: a CVE named
   with `--cve` is taken on each branch it was ever affected on, whatever its LPE potential,
   and the run stops at once when it lacks a verdict or an LPE assessment on one of them. The

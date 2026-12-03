@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import disk
+from . import btf, disk
 from .gki import Release
 from .cuttlefish import Hub, Image
 from .device import ESCAPED_TOKEN, ROOT_TOKEN, RUN_SECONDS, Device, Run, proved
@@ -37,6 +37,7 @@ KERNEL_LOG, LOGCAT, SENSOR_CONTROL, SENSOR_VALUES = 0, 2, 18, 19
 VCPUS = 8
 SNAPSHOT = "booted"
 READY = "ready"
+TYPES = "types.h"
 # adb of lpexpert's own: a server of its own, and the guest on a port outside those an adb
 # server scans for emulators.
 ADB_SERVER, ADB_PORT = 5038, 4545
@@ -482,6 +483,14 @@ class QemuDevice:
         if not (self.lab / READY).is_file():
             self._cold()
         self._restore()
+
+    def types(self) -> Path:
+        """The file where the kernel's types are listed as its compiler laid them out,
+        made once per lab from the BTF in the kernel's image."""
+        kept = self.lab / TYPES
+        if not kept.is_file():
+            kept.write_text(btf.listing(btf.in_image(self.splice.kernel.read_bytes())))
+        return kept
 
     def run(self, apk: Path) -> Run:
         with self._running:
