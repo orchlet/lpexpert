@@ -167,8 +167,9 @@ image on the kernel of a GKI release, in QEMU.
 - **Two users to run as.** `{"run": true, "identity": "shell"}` runs the exploit as the shell
   user, uid 2000 in the domain `shell`, for development; a run without it is the app's. Only
   what a run as an app proves is judged: `Decision.identity` goes with the run to
-  `Device.run(program, identity)`, and `Proven` keeps what the runs of each user proved
-  apart, as `app` and `shell` in the store (schema 6: `shell_runs` and `shell` beside `runs`
+  `Device.run(program, identity)`, with the package of the runner as the program for the app
+  and the binary itself for the shell user, and `Proven` keeps what the runs of each user
+  proved apart, as `app` and `shell` in the store (schema 6: `shell_runs` and `shell` beside `runs`
   and `proved`, on `exploit` and on `exploit_round`). The report of a shell run says who ran,
   and so does each entry of `RUNS.md` and each column of `INDEX.md`; the prompts of the three
   agents say that such a run counts for nothing, since the shell user reads and enables what

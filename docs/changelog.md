@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-12-04
+
+- Run the binary itself, not its package, as the shell user. The first rerun asked twice
+  for a run as the shell user and got `ENOEXEC` both times: the device was handed the
+  package of the app for a run that needs the binary, and the shell of that user parsed
+  an APK as a script. The agent took the shell user for closed on that device.
+
 ## 2026-12-03
 
 - Write the first documents of two devices into the knowledge, `android16-6.12-2025-09_r40`

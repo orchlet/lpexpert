@@ -221,3 +221,8 @@
   nothing and is paid by the agent, who reads one refusal as the end of its shell. Measure
   again for every freedom an agent gains, and keep whatever an agent must not read out of
   every place its shell can reach.
+- A stand-in that takes anything shows nothing about what it is given. The device of the tests
+  asserted that it got an ELF file and got one for both users, since the packager of the tests
+  copies the binary; the real packager makes an APK, which the first rerun handed to the shell
+  user twice, and `ENOEXEC` was the result on the device alone. Give a stand-in the shape of
+  what it is given, and run each new road once on the real thing before a long run takes it.
