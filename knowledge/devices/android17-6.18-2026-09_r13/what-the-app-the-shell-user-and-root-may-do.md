@@ -28,6 +28,13 @@ seccomp; the shell user is uid 2000 in `u:r:shell:s0`; root is adbd after `adb r
   and 524288 at most, and 15803 processes; `/proc/self/attr/current` reads
   `u:r:untrusted_app_34:s0:c125,c256,c512,c768`, with the categories differing from one app
   to the next.
+- **`membarrier(MEMBARRIER_CMD_GLOBAL)` is allowed and returns at once**: 1.7 ms after a 5 ms
+  sleep, where a normal grace period is tens of milliseconds (run 21). A `synchronize_rcu` is
+  expedited on this image; the batches of `kfree_rcu` are not, and the call says nothing of them.
+- **The calls an exploit leans on are slow** (runs 20 and 21): `timer_create` has a median of 12
+  to 15 us with a tenth above 60, `timer_delete` takes 35 to 90, and a `setsockopt` that gives an
+  IPv6 socket a 192-byte routing header takes 150 to 300. Hundreds of options are a burst of a
+  hundred milliseconds or more, not of a few.
 - **`/dev`: 17 paths of 273.** An app cannot list `/dev`; it opens a node by name. For reading
   and writing: `/dev/binder`, `/dev/hwbinder`, and the same two under `/dev/binderfs/`;
   `/dev/ashmem_ignore_unset_prot_exec`, `/dev/ashmem_ignore_unset_prot_read`,
@@ -42,9 +49,76 @@ seccomp; the shell user is uid 2000 in `u:r:shell:s0`; root is adbd after `adb r
   `trace_pipe_raw` is refused. `/sys/kernel/tracing/trace_marker` can be written, which
   leaves a line in the kernel's log buffer and nothing more.
 - **Read:** `/proc/self/maps`, `/proc/sys/kernel/random/boot_id`, `perf_event_paranoid`. Not
-  read: `kallsyms`, `slabinfo`, `buddyinfo`, `iomem`, `modules`, `config.gz`, `cmdline`,
+  read: `kallsyms`, `slabinfo`, `buddyinfo`, `zoneinfo` (open answers `Permission denied`,
+  run 4), `iomem`, `modules`, `config.gz`, `cmdline`,
   `/sys/fs/selinux/enforce` and `policy`, most of `sysctl`, `/system/xbin/su`, and
   `/data/local/tmp`.
+- The app cannot read the memory counter of its own cgroup either: the app runs in
+  `/sys/fs/cgroup/apps/uid_<uid>/pid_<pid>` and `memory.current` there answers `Permission
+  denied` (runs 26 and 27).
+- `/sys/firmware/devicetree/base/memory/reg` does not exist for the app (`No such file or
+  directory`, runs 12 to 15): the start of physical memory is not to be read there.
+- `/proc/meminfo` is read by the app (run 29): `SUnreclaim` was read every few
+  milliseconds. A slab page freed is a change of 8 KiB there, under the noise of the rest of
+  the system: of four watches in that run, one saw its page and three did not.
+- The slide of the kernel is one number for the lab: the panic logs of runs 19, 23, 25, 28, 30
+  and 32 all print the same `Kernel Offset`, and the exploit of round 1 read that same slide
+  from the device in every run that read a timer's callback (29, 31, 33, 34, 36, 37). The
+  number is not written here: it is the lab's, and an exploit is to read it, not to know it.
+- A timerfd made with `CLOCK_MONOTONIC` holds at +48 the address of the first clock base of
+  the timer bases of the cpu where it was armed (run 29): the per-cpu `hrtimer_bases` of
+  that cpu plus 64.
+- Hardened usercopy ends the kernel when a copy to user space leaves what the cache allows,
+  and this kernel stops on it (`BUG at mm/usercopy.c:102`, run 32): of a `task_struct`
+  nothing but its saved auxiliary vector can be copied to the app. Whole objects of the
+  kmalloc caches and memory that is not in a slab can be.
+- `prctl(PR_SET_NAME)` is allowed to the app, and the name of a thread is what the kernel
+  log prints for it (run 30).
+- A timer's clock base is that of the cpu where the timer was armed last: timerfds armed
+  again while their process sat on another cpu made the base point at the area of that cpu
+  (run 34).
+- With the first qword of `selinux_state` zeroed (`enforcing` and `initialized`), the kernel
+  allows everything from then on, for the whole device (run 34): the app, with its own uid
+  and its own context, read `/data/local/tmp/lpx/escaped-token`, and `/proc/self/attr/current`
+  then answers `Invalid argument` for a context of the policy. A task whose cred is
+  `init_cred` reads a file of root as uid 0 (its euid and fsuid are 0).
+- The device is not quiet in every run: in run 35 `artd` ran for 89.7 s in the background and
+  `vendor.ril-daemon` was restarted while the app ran, and a heap spray that worked in the
+  other runs took nothing in three cycles out of three.
+- With `selinux_state` zeroed, a task that is root may write its own `/proc/self/attr/current`
+  (run 36): any name is taken, and the file then reads `kernel`. The zero is not free for
+  the device: `init` could not restart `vendor.ril-daemon` (`Could not get security
+  context`) and binder answered `failed to get security context` to other processes (run 36).
+- **What the device saw of the bug of the POSIX timers of round 1**: runs 34, 36 and 37, as
+  the app, printed both tokens, different in each run; run 35 printed neither and ended with
+  status 0, nothing written. The kernel's own warning of the bug,
+  `kernel/time/posix-cpu-timers.c:564 posix_cpu_timer_del`, is in the log of runs 6, 8, 10,
+  11, 15, 16 and 21, raised by uid 10124.
+- **The trigger did not miss.** In 293 triggers the tid of the exec'ing thread stopped
+  resolving (`ESRCH`): 0.03 to 70 ms after the exec began from run 6 on (the four of run 5,
+  whose exec failed before `de_thread()`, took longer and proved nothing), and the lock was
+  still held at every kill: no exec of the round completed. `mprotect()` over the 4096
+  mappings of a fresh victim held the mmap lock for 75 to 610 ms (the `op ended` lines of
+  runs 20 to 37).
+- **A warning has a tail.** 0.2 s after the first `WARN_ON_ONCE` of a run init starts
+  `dmesgd`, which runs 1.2 to 1.3 s (runs 6 and 8), and `idmap2d` some 5.6 s later (runs 8
+  and 35). The exploit of runs 29 to 37 makes the kernel warn once with a warm-up victim and
+  waits 1.6 s before its first cycle.
+- **A full block of deferred frees is not on time.** `SUnreclaim` of `/proc/meminfo` dropped
+  26 to 198 ms after the records completed the block in four cycles of runs 34 to 37, and was
+  not seen within 250 to 508 ms in the others.
+- **A burst of options**: several hundred 192-byte routing headers per cpu, eight cpus at
+  once, took 200 ms to 1 s (the `own burst` lines of runs 34 to 37).
+- **Who takes the freed pages**: in the 14 cycles of runs 36 and 37 that took a page, the
+  store of cpu 1, the cpu that had queued the records, took it in 9.
+- **`curr` of the runqueue of its own cpu, read while pinned there, was the reader's own
+  task** (runs 36 and 37): the cred pointer written at that address took effect in the
+  reader at once.
+- **The exit of the store processes** leaves `refcount_t: underflow; use-after-free` in
+  `txopt_put` in the log (runs 34, 35 and 37): a use count of a neighbouring option zeroed
+  by the unlink, harmless.
+- **A task whose `cred` was made `init_cred` while `real_cred` stayed** printed `getuid()`
+  as the word the unlink had left at the start of `init_cred` and `euid` 0 (runs 34, 36, 37).
 
 ## The shell user
 
