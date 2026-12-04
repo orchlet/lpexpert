@@ -381,14 +381,18 @@ image on the kernel of a GKI release, in QEMU.
   fresh session (174k output tokens) to the same end. With turns cut at 30 minutes, the first
   turn was cut with nothing written, and the agent wrote its first exploit 73 seconds into
   the next.
-- **The turn limit** is 900 seconds, the value every real run of the rounds was made with
-  (CVE-2026-64560 and CVE-2026-98260 on `android16-6.12-2025-09`, at `xhigh`); 1800 was
-  never run. The first turn of all six rounds ran into the cut, each time in one long
-  think, and so did six turns of the nine reviews: the model answers in thinks of 1 to 13
-  minutes. After a cut the agent thought again for a minute or two and went on, so a cut
-  cost 35 to 800 seconds of thinking and nothing else, and a round lost 8 to 22 per cent of
-  its time to its first turn. A longer limit would have let that first think finish, at the
-  same wall-clock, since the first run came 1 to 4 minutes after the cut either way.
+- **The turn limit** is 3600 seconds, an hour. With no time budget on a step, the cut is the
+  only guard against a turn that will never end, and it has to be longer than the slowest
+  answer that is on its way. It was 900 seconds, from the first real rounds (CVE-2026-64560
+  and CVE-2026-98260 on `android16-6.12-2025-09`, at `xhigh`), where the first turn of every
+  round ran into the cut and the agent then thought again for a minute or two, so that a cut
+  cost 35 to 800 seconds. In the first rerun without a budget (CVE-2026-98260 on
+  `android17-6.18-2026-09`, 2026-12-03) five turns were cut in 97 minutes at 900 seconds,
+  three of them with nothing answered; the first answer of the next attempt came after 41
+  minutes with 1,500 tokens, which is the gateway and not the model, whose thinks run at
+  about 300 characters a second. At 2700 seconds, three turns of four and a half hours were
+  cut. The CLI waits `API_TIMEOUT_MS` for one answer, 50 minutes in the user's settings: an
+  hour lets a slow answer land and meets only a turn that is hung.
 - **The kernel's types.** A kernel built with `CONFIG_DEBUG_INFO_BTF` carries BTF, the table
   of every type as its compiler laid it out, each member's offset included; GKI releases are
   built with it, and a device shows the table as `/sys/kernel/btf/vmlinux`. `lpexpert.btf`
@@ -542,7 +546,7 @@ one machine can run.
 | `rounds` | `3` | Times the exploit agent is started for a CVE on a branch; a round that is started again after its agent failed is not another round |
 | `attempts` | `2` | Times an agent that failed is started from scratch in its step, the first included |
 | `timeout` | unset | Seconds of work for one step: a round of the exploit agent, an evaluation, or a reflection. Asking again for a document comes after it. Unset, a step has no time limit and ends with its agent's last word |
-| `turn` | `900` | Seconds a turn may take before it is cut |
+| `turn` | `3600` | Seconds a turn may take before it is cut |
 | `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
 
 Exploitations run one at a time, so there is no concurrency to set.

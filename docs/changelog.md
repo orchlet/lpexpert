@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-04
 
+- Cut a turn after an hour instead of 900 seconds. With no time budget on a step the cut is
+  only the guard against a turn that will never end, and the shorter limit threw away answers
+  that were on their way: in a rerun five turns of an agent were cut in 97 minutes, three
+  with nothing answered, and an answer of the gateway took 41 minutes once. The CLI itself
+  waits 50 minutes for one answer.
 - Run the binary itself, not its package, as the shell user. The first rerun asked twice
   for a run as the shell user and got `ENOEXEC` both times: the device was handed the
   package of the app for a run that needs the binary, and the shell of that user parsed
