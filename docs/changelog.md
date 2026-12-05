@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-05
 
+- A test of a guest that answers no more went to adb itself: it started an adb server on the
+  port of lpexpert and left it behind. The guest of that test connects nowhere now.
 - Write down what was read in the source of QEMU about the emulator's speed and the plan to
   measure two changes of it, into the implementation.
 - An exploit agent whose turn failed is asked again in its session, and its round starts from

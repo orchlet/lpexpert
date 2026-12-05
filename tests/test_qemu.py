@@ -462,6 +462,9 @@ class ExecuteTests(unittest.TestCase):
             def install(self, apk: Path) -> None:
                 pass
 
+            def connect(self) -> None:
+                pass
+
         (self.lab / "kernel.log").write_text(
             "[  100.1] init: service 'ot-daemon' requested start\n"
             "[  100.2] servicemanager: Caller(pid=1) Tried to start\n"
