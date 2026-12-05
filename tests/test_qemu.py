@@ -17,6 +17,7 @@ from lpexpert.cuttlefish import Image
 from lpexpert.qemu import (
     ADB_PORT,
     CHATTER,
+    READY,
     SHELL_RUN,
     UNSESSION,
     Adb,
@@ -188,6 +189,50 @@ class LabTests(unittest.TestCase):
             self.assertEqual([found.name for found in oldest(lab / "e", 5)], ["a"])
             self.assertEqual([found.name for found in oldest(lab / "e", 6)], [])
             self.assertEqual([found.name for found in oldest(lab / "g", 3)], ["a", "b", "c"])
+
+    def test_a_lab_that_is_built_makes_room_and_one_that_is_there_drops_no_lab(self):
+        def ready(lab: Path, tag: str, used: float) -> None:
+            (lab / tag).mkdir(parents=True, exist_ok=True)
+            mark = lab / tag / READY
+            mark.write_text("")
+            os.utime(mark, (used, used))
+
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        lab = Path(temporary.name) / "lab"
+
+        def device(tag: str) -> QemuDevice:
+            splice = Splice(
+                Image(lab.parent / "cuttlefish", 1),
+                tag,
+                1,
+                lab.parent / "gki",
+                lab.parent / "splice",
+            )
+            return QemuDevice(
+                DeviceSettings(labs=3),
+                splice,
+                lab,
+                Runner(lab.parent / "runner"),
+                Toolchain(lab.parent / "toolchain"),
+            )
+
+        def built(device: QemuDevice) -> None:
+            ready(lab, device.splice.tag, 4000)
+
+        with (
+            patch("lpexpert.qemu.Splice.build"),
+            patch.object(QemuDevice, "_cold", built),
+            patch.object(QemuDevice, "_restore"),
+        ):
+            for n, tag in enumerate("abc"):
+                ready(lab, tag, 1000 + n)
+            # The lab of the release is there: it is used again, and every lab stays.
+            device("c").boot()
+            self.assertEqual(sorted(found.name for found in lab.iterdir()), ["a", "b", "c"])
+            # One more is built: the lab used longest ago makes room for it.
+            device("d").boot()
+            self.assertEqual(sorted(found.name for found in lab.iterdir()), ["b", "c", "d"])
 
 
 class AdbTests(unittest.TestCase):

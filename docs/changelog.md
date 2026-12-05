@@ -11,6 +11,9 @@ Newest first.
   turn and every run a round is now kept with the materials and its row says its session and
   what the runs proved, and the next run puts the round back from there after checking the
   kernel tree out.
+- Drop a lab only when another is built. Every boot made room for a lab, also when the lab
+  of the release was there and used again: the run that was taken up again dropped the lab of
+  `android16-6.12-2025-09_r40` for nothing, which costs six minutes when it is built again.
 - Cut a turn after two hours instead of one. The limit is on a turn, which is several
   answers, and at an hour six of the 47 turns of a round in 18 hours were cut, each on a
   request in flight; the longest turn that ended by itself took 50 minutes.

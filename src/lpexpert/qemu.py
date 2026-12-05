@@ -595,8 +595,8 @@ class QemuDevice:
         """Have the guest up from its snapshot. On a release's first time, splice it, boot it
         from cold, and save the snapshot."""
         self.splice.build()
-        self._evict()
         if not (self.lab / READY).is_file():
+            self._evict()
             self._cold()
         self._restore()
 
@@ -618,8 +618,9 @@ class QemuDevice:
         self.adb.close()
 
     def _evict(self) -> None:
-        """Keep no more labs than the settings say: the one used longest ago goes, and is
-        built again when a release needs it."""
+        """Make room for the lab that is about to be built, so that no more labs stay than
+        the settings say: the one used longest ago goes, and is built again when a release
+        needs it."""
         for old in oldest(self.lab, self.settings.labs):
             logger.info("dropping the lab of %s to make room", old.name)
             shutil.rmtree(old, ignore_errors=True)

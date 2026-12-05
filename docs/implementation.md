@@ -102,8 +102,10 @@ image on the kernel of a GKI release, in QEMU.
   lines of the kernel's console; and what the device kept is still read when the wait for the
   exploit had to be given up.
 - **Labs.** `<data_dir>/android/lab/<tag>/` holds the disk (2 GB), an overlay with the snapshot
-  (3 GB), and logs: 5 GB a release. At most `[device] labs` ready labs are kept; the one used
-  longest ago is dropped, and built again from cold when its release is needed again.
+  (3 GB), and logs: 5 GB a release. At most `[device] labs` ready labs are kept: when a lab is
+  built and there is no place for it, the one used longest ago is dropped, and built again
+  from cold when its release is needed again. A lab that is there is used again and costs no
+  other lab: the first run that was taken up again dropped one for nothing.
 - **Fidelity.** The kernel is the official one, byte for byte, and the modules in
   `system_dlkm` are the release's. Android, its vendor side, and the first-stage modules are
   Cuttlefish's, as Google built them for that Android version and KMI. What a phone has and the
