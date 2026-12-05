@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-05
+
+- Cut a turn after two hours instead of one. The limit is on a turn, which is several
+  answers, and at an hour six of the 47 turns of a round in 18 hours were cut, each on a
+  request in flight; the longest turn that ended by itself took 50 minutes.
+
 ## 2026-12-04
 
 - Cut a turn after an hour instead of 900 seconds. With no time budget on a step the cut is

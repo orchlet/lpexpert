@@ -226,3 +226,8 @@
   copies the binary; the real packager makes an APK, which the first rerun handed to the shell
   user twice, and `ENOEXEC` was the result on the device alone. Give a stand-in the shape of
   what it is given, and run each new road once on the real thing before a long run takes it.
+- A limit meant for a hang was set from the time of one answer, and it bounds a turn of many
+  answers. "An hour lets a slow answer land and meets only a turn that is hung" was written
+  without counting the cuts, and six of the 47 turns of the next round were cut, each on a
+  request in flight. Count what a limit cuts on the run that follows, and compare it with the
+  longest passage that ended by itself.

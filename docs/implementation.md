@@ -381,18 +381,27 @@ image on the kernel of a GKI release, in QEMU.
   fresh session (174k output tokens) to the same end. With turns cut at 30 minutes, the first
   turn was cut with nothing written, and the agent wrote its first exploit 73 seconds into
   the next.
-- **The turn limit** is 3600 seconds, an hour. With no time budget on a step, the cut is the
-  only guard against a turn that will never end, and it has to be longer than the slowest
-  answer that is on its way. It was 900 seconds, from the first real rounds (CVE-2026-64560
-  and CVE-2026-98260 on `android16-6.12-2025-09`, at `xhigh`), where the first turn of every
-  round ran into the cut and the agent then thought again for a minute or two, so that a cut
-  cost 35 to 800 seconds. In the first rerun without a budget (CVE-2026-98260 on
-  `android17-6.18-2026-09`, 2026-12-03) five turns were cut in 97 minutes at 900 seconds,
-  three of them with nothing answered; the first answer of the next attempt came after 41
-  minutes with 1,500 tokens, which is the gateway and not the model, whose thinks run at
-  about 300 characters a second. At 2700 seconds, three turns of four and a half hours were
-  cut. The CLI waits `API_TIMEOUT_MS` for one answer, 50 minutes in the user's settings: an
-  hour lets a slow answer land and meets only a turn that is hung.
+- **The turn limit** is 7200 seconds, two hours. With no time budget on a step, the cut is the
+  only guard against a turn that will never end, and it has to be longer than the longest
+  turn that is working: a turn is several answers, and the limit is on all of them together.
+  It was 900 seconds, from the first real rounds (CVE-2026-64560 and CVE-2026-98260 on
+  `android16-6.12-2025-09`, at `xhigh`), where the first turn of every round ran into the cut
+  and the agent then thought again for a minute or two, so that a cut cost 35 to 800 seconds.
+  In the first rerun without a budget (CVE-2026-98260 on `android17-6.18-2026-09`,
+  2026-12-03) five turns were cut in 97 minutes at 900 seconds, three of them with nothing
+  answered; the first answer of the next attempt came after 41 minutes with 1,500 tokens,
+  which is the gateway and not the model, whose thinks run at about 300 characters a second.
+  At 2700 seconds, three turns of the round that succeeded on that CVE were cut. At 3600
+  seconds, in the rerun of CVE-2026-64560 on the same branch (2026-12-04), six of the 47
+  turns of 18 hours were cut, each on a request in flight after 6 to 1263 seconds of quiet,
+  while the longest turn that ended by itself took 50 minutes; every cut ran what lay in
+  `exploit/` for a report nobody had asked for, and the turn after it did the work again in 4
+  to 42 minutes. The CLI waits `API_TIMEOUT_MS` for one answer, 50 minutes in the user's
+  settings, and one think of the model has run to 461 thousand characters, 26 minutes at that
+  speed. Two hours leave a turn of two such thinks their time and meet a turn that is hung
+  two hours late. Three answers of the same round ended at 128 thousand output tokens with
+  nothing but their thinking, 384 thousand tokens that gave no answer; the round that
+  succeeded on CVE-2026-98260 had one.
 - **The kernel's types.** A kernel built with `CONFIG_DEBUG_INFO_BTF` carries BTF, the table
   of every type as its compiler laid it out, each member's offset included; GKI releases are
   built with it, and a device shows the table as `/sys/kernel/btf/vmlinux`. `lpexpert.btf`
