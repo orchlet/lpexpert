@@ -124,6 +124,22 @@ image on the kernel of a GKI release, in QEMU.
   built for release, with the highest optimization and link-time optimization, ran the same
   within the noise of the host, a virtual machine on a laptop. The build stays as the user
   built it; what an agent needs to know of the speed is in the documents of the device.
+- **Holds.** The vCPUs run in parallel, but a guest thread that busy-waits is off its cpu most
+  of the wall time, in short holds. Measured by the agent of CVE-2026-64560 on
+  `android17-6.18-2026-09_r2` (run 20: four threads pinned to four cpus, reading the virtual
+  counter for 10 s), per second of a thread: 5.4k to 6.9k holds of 20 to 100 µs (21 to 27 % of
+  the time), about a thousand of 0.1 to 1 ms (20 to 28 %), 45 to 70 of 1 to 10 ms (11 to 24 %),
+  and 1.5 to 6 of 10 ms and more (4 to 12 %, the longest 108 to 132 ms). A thread that has to
+  be delayed between two reads, with interrupts off and a lock held, is delayed by them alone:
+  the race of that exploit is won through a hold, and on a phone nothing stops a cpu between
+  two such instructions. A race that needs a thread to be held is easier here than on a device,
+  the other way round from the question that was asked. Where the holds come from is not
+  known: in three hours each vCPU thread of the emulator waited for about 1 % of its runtime
+  for a cpu and was preempted 9,000 times against 2.8 million sleeps of its own, and the
+  kernel saw no cpu pressure, which leaves what is above the host: it is a virtual machine of
+  VMware on a laptop, which accounts no stolen time. The host is to be quiet while a run
+  measures or races: loops of the test suite ran on it while an agent measured its race, and
+  the document it wrote at 05:13 that day may count them.
 
 ### Exploit
 

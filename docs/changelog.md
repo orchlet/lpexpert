@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-05
 
+- Write what holds guest threads under TCG into the implementation: a busy guest thread is
+  off its cpu most of the wall time in short holds, which the race of an exploit is won
+  through, so such a race is easier on the test bed than on a phone. The host is to be quiet
+  while a run measures or races.
 - Keep a commit named by digits alone in the backport index. The index took every run of
   digits for a number and dropped it, but the abbreviation of a commit is digits alone once in
   about 180, and the landing of such a commit on a branch was wrong. A run of digits is now

@@ -246,3 +246,8 @@
   180 the follow-up was abbreviated to digits alone, which the index dropped as a number. Date
   what a test makes, so that a failure by luck becomes a failure every time, and look for the
   property that the data of the rare run has.
+- The host is part of the test bed. A guest thread under TCG is held off its cpu thousands of
+  times a second, and a race that needs a hold is won by them: loops of the suite ran on the
+  host while an agent measured its race and wrote what it saw into the knowledge of the
+  device. Keep the host quiet while a run measures or races, and read what a run measured
+  with the load of the host at the time in mind.
