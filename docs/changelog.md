@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-05
 
+- A turn that did not end runs only what it changed in `exploit/`. A cut compared the exploit
+  with the round's beginning, so a turn cut after runs made one more of the same exploit.
 - Say where the time of the vCPU threads goes under TCG, from `perf` over one race: 39 % in
   the generated code of the guest, 46 % in the code of the emulator (looking blocks up,
   walking page tables, system registers, pointer authentication) and 11 % in the kernel,

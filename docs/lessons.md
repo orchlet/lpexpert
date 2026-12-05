@@ -177,7 +177,9 @@
   a first round, where the directory is empty until the agent writes in it; from the second
   round on it holds the last round's exploit, and the first real cut in a second round ran
   that one for a report nobody had asked for. For anything that happens in every round, ask
-  what it meets in the second.
+  what it meets in the second, and after a run that went well: the same rule ran the exploit
+  again for every cut after the first, since it compared with the round's beginning and not
+  with the turn's.
 - Say what a test bed gives away before an agent finds it. Every run restored one snapshot, so
   KASLR's slide never changed, and the kernel log of a report printed addresses: the second
   real reflection put the two together and proposed an exploit with the slide written into it.
