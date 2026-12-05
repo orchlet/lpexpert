@@ -23,6 +23,9 @@ LOOKUPS = 5000
 _HASH = re.compile(r"(?<![0-9a-z])[0-9a-f]{11,40}(?![0-9a-z])", re.ASCII)
 _BACKPORT = re.compile(r"(?:commit |Upstream commit )([0-9a-f]{11,40})(?= upstream|\)| ?\])")
 _VERSION = re.compile(r"^(VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION) = *(.*)$", re.M)
+# Says in the store up to which tip the commits of a branch that name others are indexed. The
+# name changes when what is indexed changes, and every branch is then read whole again.
+INDEXED = "backports.2:{}"
 
 
 class KernelSettings(BaseModel):
@@ -78,8 +81,13 @@ def _named(message: str) -> Iterator[tuple[str, bool]]:
     """
     backports = set(_BACKPORT.findall(message))
     for match in _HASH.finditer(message):
-        if not match[0].isdigit():
-            yield match[0], match[0] in backports
+        yield match[0], match[0] in backports
+
+
+def _number(name: str) -> bool:
+    """Whether a name may be a number and no commit: digits alone, shorter than a hash. The
+    abbreviation of a commit may be digits alone too, and only the clone can tell the two."""
+    return name.isdigit() and len(name) < 40
 
 
 def _messages(revisions: str, repository: Path) -> Iterator[tuple[str, str]]:
@@ -413,7 +421,7 @@ class KernelTrees:
         """Record the upstream commits that the commits of ``branch`` name, and which of
         those commits are backports of what they name."""
         tip = git("rev-parse", branch, repo=self.repository).strip()
-        previous = self.store.sync_get(f"backports:{branch}")
+        previous = self.store.sync_get(INDEXED.format(branch))
         if previous == tip:
             return
         rewrote = previous is None or (
@@ -422,10 +430,13 @@ class KernelTrees:
         )
         revisions = tip if rewrote else f"{previous}..{tip}"
         messages = list(_messages(revisions, self.repository))
-        self.store.save_backports(
+        rows = [
             (upstream, commit, backport)
             for commit, message in messages
             for upstream, backport in _named(message)
-        )
-        self.store.sync_set(f"backports:{branch}", tip)
+        ]
+        numbers = sorted({upstream for upstream, _, _ in rows if _number(upstream)})
+        named = self.full(numbers)
+        self.store.save_backports(row for row in rows if not _number(row[0]) or row[0] in named)
+        self.store.sync_set(INDEXED.format(branch), tip)
         logger.info("ACK %s: %d commits naming others indexed", branch, len(messages))

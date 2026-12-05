@@ -735,14 +735,20 @@ the backend and the settings, and `assess` builds the agent definitions from the
   25 seconds and 1.2 GB; with it, 8 seconds. The agents' `git log` and `git blame` gain from
   it too. Writing is incremental, and takes under a second when nothing changed.
 - **Backport index.** `git log --grep=[0-9a-f]{11,40}` reads only the commits whose message
-  names a commit, and each hash of 11 or more digits that is not a plain number is stored
-  as written, with the commit that names it. A name is a backport when it has the form
+  names a commit, and each run of 11 or more hex digits is stored as written, with the commit
+  that names it, unless it is digits alone: that may be a number, as the id of a message of
+  lore in a `Link:` is (40 of the 100 candidates of a branch), so it is kept only when the
+  clone has a commit it spells. The abbreviation of a commit is digits alone once in about
+  180, and such a name was dropped as a number until 2026-12-05, so a `Fixes:` tag that
+  named a commit so cited nothing. A name is a backport when it has the form
   `(cherry picked from commit X)`, `commit X upstream.`, or `[ Upstream commit X ]`; anything
   else, such as a `Fixes:` tag, only cites the commit. The difference matters: a backport of
   a fix is the fix, a `Fixes:` tag that names it is not. The index of the four branches has
   570,000 rows. A first index of a branch reads about 400,000 commits and takes 45 seconds;
-  later updates read only the new commits, and a branch whose tip no longer descends from the
-  indexed one is read whole again.
+  later updates read only the new commits, a branch whose tip no longer descends from the
+  indexed one is read whole again, and so is every branch after what is indexed changed: the
+  store says up to which tip a branch was read under a name that changes with it
+  (`lpexpert.kernel.INDEXED`).
 - **Rows are shared.** The `backport` table has no branch column. Whether a row belongs to
   a branch is decided when it is used, by the first release of the branch that has the
   commit naming the other, so a commit shared by branches is stored once and rows of

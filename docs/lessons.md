@@ -241,3 +241,8 @@
   tree as it stands: the next run checks the kernel out first, which removes everything the
   agents left in it. Keep what must survive with the materials as the round goes, and read
   what a run does before its first agent before relying on the tree.
+- A test that fails now and then is a bug with a clock in it. The commits of the fixture
+  were made at the time of the test, so that their hashes differed in every run, and once in
+  180 the follow-up was abbreviated to digits alone, which the index dropped as a number. Date
+  what a test makes, so that a failure by luck becomes a failure every time, and look for the
+  property that the data of the rare run has.

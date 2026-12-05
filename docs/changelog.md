@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-05
 
+- Keep a commit named by digits alone in the backport index. The index took every run of
+  digits for a number and dropped it, but the abbreviation of a commit is digits alone once in
+  about 180, and the landing of such a commit on a branch was wrong. A run of digits is now
+  kept when the clone has a commit it spells; every branch is read whole again at the next
+  update. The commits of the tests' fixture are dated, so that the case is always before the
+  tests: it was one of the causes that made the suite fail now and then.
 - A round that an earlier run left open goes on where that run stopped, in the session of its
   last turn and without a start more. The rerun of CVE-2026-64560 on android17 was killed by
   the limit of 18 hours of the script that launched it with round 1 open: 18 hours, 47 turns

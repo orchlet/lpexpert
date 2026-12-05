@@ -5,6 +5,7 @@ from pathlib import Path
 
 from lpexpert.git import git
 from lpexpert.kernel import (
+    INDEXED,
     KernelSettings,
     KernelTrees,
     Landing,
@@ -193,6 +194,20 @@ class BranchTests(KernelCase):
 
     def test_numbers_that_are_not_commits_are_not_indexed(self):
         self.assertNotIn("123456789012345", [upstream for upstream, _, _ in self.store.backports()])
+
+    def test_a_store_indexed_before_the_index_changed_reads_every_branch_again(self):
+        # What an earlier lpexpert left: the tip under the name the key had, and nothing else.
+        store = Store(self.root / "earlier.db")
+        store.sync_set("backports:b1", self.tip("b1"))
+        trees = KernelTrees(self.trees.repository.parent, self.trees.settings, store)
+        trees.update()
+        self.assertEqual(store.sync_get(INDEXED.format("b1")), self.tip("b1"))
+        self.assertIn((self.followup[:12], self.citer, False), store.backports())
+
+    def test_an_abbreviation_made_of_digits_is_indexed_when_the_clone_has_the_commit(self):
+        # The follow-up is abbreviated to digits alone (`ack_like`), and the citer names it so.
+        self.assertTrue(self.followup[:12].isdigit())
+        self.assertEqual(self.store.backports().count((self.followup[:12], self.citer, False)), 1)
 
     def test_commits_the_branch_gains_are_indexed_on_the_next_update(self):
         named = "b" * 40
