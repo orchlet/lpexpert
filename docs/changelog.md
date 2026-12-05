@@ -4,6 +4,13 @@ Newest first.
 
 ## 2026-12-05
 
+- The emulator is faster: five commits on the branch `lpexpert` of the clone of QEMU. Under TCG
+  without icount the counter is read without the big lock, a thread tries the lock a hundred
+  times before it sleeps on it, and the thread of a cpu that halted waits 200 us for what wakes
+  it. A busy thread on seven cpus is held for 5 to 50 us one part of the time in a hundred
+  instead of 48, and a loop that reads the counter every 64 turns runs eight times as fast. Why
+  the guest sees nothing of it but time, what it gave, and how it was checked, are written into
+  the implementation.
 - `bench/` measures an emulator against another: `holds.py`, what a guest thread sees of holds,
   and `costs.py`, what one operation costs in the guest.
 - A lab checks the time of its guest on an emulator before its first run on it, and again when

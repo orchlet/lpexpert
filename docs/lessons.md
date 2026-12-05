@@ -268,3 +268,25 @@
   belongs, so a toolchain fetched into an empty directory could compile nothing. Fetch into an
   empty directory, build a lab from nothing, take a clone fresh: each road once, by the code
   that will take it.
+- What is slow is measured before it is read. "TCG is slow" stood for the cause, and a QEMU
+  built for release was tried and gained nothing. The cause was found by measuring what holds a
+  thread at one, two, four and seven busy cpus: the translation costs the same 2 to 3 ns a turn
+  at every count, and what grew with the count was the big lock, taken for every read of the
+  counter. Measure at several loads first; what grows with the count of threads is a lock, and
+  what does not is the work itself.
+- A check shows that it ran. The check of the time of the guest was content with a line of zero
+  violations. A clock that jumps ahead ends every loop of the program at once, and nothing is
+  violated: the check now asks the clock of the guest how long the program ran and the clock of
+  the host how long the call took.
+- A crash of a test is read before the device is blamed. Five runs of the time check in six
+  ended in a fault on an emulator, and the fault was a 1.6 MB array on the stack of a thread,
+  which is under 1 MiB; the address of the fault, read with `llvm-addr2line`, named the
+  function. Resolve where a test crashed before looking for the fault in what it tests.
+- A benchmark measures itself first. The compiler turned a loop into a sum and ran nothing;
+  threads that added to one counter measured the cache lines of the host, eight times slower
+  than the guest; the first 40 seconds after a snapshot is restored are Android's own work; a
+  thread that was never created left the test waiting for good. One thread counts for itself
+  alone, what the loops read is volatile, and the guest settles before anything is measured.
+- A copy of a build is not the build. A copy of the directory QEMU was built in failed on
+  `efi-virtio.rom`, which lies in `qemu-bundle` beside the binary, and a cold boot failed
+  without `qemu-img`. Copy a build whole, or link beside the copy what it looks up.

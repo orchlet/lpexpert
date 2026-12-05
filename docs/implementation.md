@@ -60,8 +60,10 @@ image on the kernel of a GKI release, in QEMU.
 - **Disk** (`lpexpert.disk`). A GPT disk with the partitions Cuttlefish names, one image behind
   each; zero chunks are left out, so 1.9 GB on disk. Its partitions' contents were compared
   byte for byte with those of a disk built independently from the same images.
-- **Emulator** (`lpexpert.qemu`). Upstream QEMU 11.1 from a clone, unmodified, run as the
-  user: TCG with a thread per vCPU, 8 vCPUs, 4 GB, the `virt` machine. The kernel goes in with
+- **Emulator** (`lpexpert.qemu`). QEMU 11.1.4 from the clone of the user (`~/qemu`, its
+  branch `lpexpert`), with five commits over the release, three of which make the guest faster
+  (below), run as the user: TCG with a thread per vCPU, 8 vCPUs, 4 GB, the `virt` machine, and no
+  icount. The kernel goes in with
   `-kernel`, the vendor ramdisk and the `init_boot` ramdisk with `-initrd`. Twenty-one
   virtio-console ports: the kernel log and logcat go to files, two carry the sensors HAL
   (below), and the serial console is a unix socket, through which the first boot is configured.
@@ -140,7 +142,9 @@ image on the kernel of a GKI release, in QEMU.
   within the noise of the host, a virtual machine on a laptop. The build stays as the user
   built it; what an agent needs to know of the speed is in the documents of the device.
 - **Holds.** The vCPUs run in parallel, but a guest thread that busy-waits is off its cpu most
-  of the wall time, in short holds. Measured by the agent of CVE-2026-64560 on
+  of the wall time, in short holds. This was measured on the emulator as it was, before it was
+  made faster (below): since then a busy thread is held for 5 to 50 us a thousand times a
+  second, for about one part in a hundred of the time. Measured by the agent of CVE-2026-64560 on
   `android17-6.18-2026-09_r2` (run 20: four threads pinned to four cpus, reading the virtual
   counter for 10 s), per second of a thread: 5.4k to 6.9k holds of 20 to 100 µs (21 to 27 % of
   the time), about a thousand of 0.1 to 1 ms (20 to 28 %), 45 to 70 of 1 to 10 ms (11 to 24 %),
@@ -166,31 +170,94 @@ image on the kernel of a GKI release, in QEMU.
   host is to be quiet while a run measures or races: loops of the test suite ran on it while
   an agent measured its race, and the document it wrote at 05:13 that day may count them.
 - **The speed of the emulator.** The user asked to improve it on 2026-12-05, after the holds
-  were written down. What was read in the source of QEMU 11.1.4, and not measured yet:
-  - The emulator has one global lock, which a vCPU thread takes for an access to a device,
-    for a register marked as I/O, and to halt; it is a plain `pthread_mutex`, so a thread that
-    finds it taken is put to sleep at once and loses tens of microseconds before it runs
-    again.
-  - The counters `CNTPCT_EL0` and `CNTVCT_EL0` are marked as I/O, for icount, where the
-    virtual clock is read under that lock: so every read of the clock in the guest takes it.
-    A guest reads the clock constantly, and the loops of an exploit that time a race read it
-    hundreds of thousands of times a second. Without icount the clock is the host's own.
-  - The third version of the interrupt controller (GICv3) would not help: the registers of
-    its cpu interface are marked as I/O the same way.
-  - The buffer of translated code is 1 GiB by default and is no limit.
-  Two changes are written, one commit each, on the branch `tcg-speed` of QEMU, in the
-  repository of the user's clone beside lpexpert; none is built or measured yet:
-  1. Under TCG without icount the counter is read without the lock.
-  2. A thread that finds the lock taken tries it a hundred times before it sleeps.
+  were written down, and put a guest that is right before one that is fast. Measured with
+  `bench/holds.py` and `bench/costs.py` on the lab of `android17-6.18-2026-09_r2`, as root, a
+  minute after the guest was restored.
+  - **What held the threads.** Not the translation: a turn of a loop alone costs 2 to 3 ns of
+    the host at every count of busy cpus. Every read of `CNTPCT_EL0` or `CNTVCT_EL0` took the
+    big lock of the emulator, since the registers are marked as I/O for icount, where the
+    virtual clock is read only under it; and a thread that finds the lock taken is put to sleep
+    at once, since it is a plain `pthread_mutex`. Seven threads reading the counter, one on each
+    of seven cpus, were serialized to about 3 millions of reads a second in the whole guest: a
+    turn of a loop with a read every 64 turns took 55 ns against 8 ns for one thread alone, and
+    a thread was held for 5 to 50 us almost half of the time. What is left after the changes is
+    the guest's own: 2,000 timer ticks a second on eight cpus, 130 to 200 us each, and what
+    Android does in the background.
+  - **The changes.** Five commits on the branch `lpexpert` of the clone of the user, over
+    v11.1.4:
+    1. `target/arm`: under TCG without icount, the counter is read without the big lock.
+    2. `system/cpus`: a thread that finds the lock taken tries it a hundred times before it
+       sleeps on it.
+    3. `system/cpus`: the thread of a cpu that halted waits up to 200 us for what wakes the cpu
+       before it sleeps on the condition.
+    4. The third runs under TCG without icount only, where the clock of the guest is the host's,
+       which the wait is measured by.
+    5. A comment of the first says how the clock is read without icount.
+  - **Why they change nothing that the guest can see but time.**
+    1. Without icount the virtual clock is the clock of the host. `cpu_get_clock` reads it under
+       a seqlock, which is made for readers that hold no mutex, and those who change its offset
+       hold the big lock. The rest of what a read of the counter looks at, the frequency and the
+       offsets of the cpu, is the cpu's own and is written by its own thread. The flag taken off
+       the registers did two things: it had the translator hand the big lock to the access, and
+       had it end the block of code there, for icount. With icount, and under another
+       accelerator, the registers keep the flag.
+    2. A mutex is the same mutex taken after a hundred tries: who holds it holds it alone, and a
+       thread that tires of trying sleeps on it as it did.
+    3. The thread waits without the big lock and looks at two words, `interrupt_request` and the
+       queue of work of the cpu, and leaves when either has something. Everything that makes a
+       halted cpu run again in the guest sets the first, as `cpu_interrupt` does for a timer and
+       for the interrupt controller, or queues on the second, as a stop, a reset and a
+       synchronization of the state of the cpu do; and the loop after the wait looks at the state
+       of the cpu again before it sleeps, so nothing that arrives in the wait is lost. A cpu that
+       is told to stop, or whose halt a reset clears, is seen after the 200 us at most. The cost
+       is on the host: an idle guest takes 93 % of a cpu, 79 before.
+  - **What it gave**, by the median over the threads:
 
-  The plan: when no run is going, measure on the lab of the release that an exploit was
-  written for, once with the unmodified emulator and once with each change, what a guest
-  thread sees (`/tmp/lpx-research/lpx/holds.c`: the cost of a turn, of a read of the counter,
-    of a syscall, of a wake-up from another cpu, of a sleep and of a timer; the holds of
-  threads busy on one, two, four and seven cpus); adopt what helps and changes nothing the
-  guest can see but time; then run the exploit of CVE-2026-64560 as an app on the emulator
-  adopted, to see whether its race is still won. The unmodified emulator stays in
-  `build/aarch64-baseline` beside the one adopted, since what a proof was made on matters.
+    | cpus busy | emulator | a turn | held 5 to 50 us | held 50 us to 5 ms | holds of 300 to 1000 us | irq |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | 1 | as it was | 8.3 ns | 6.4 %, 3,500 a second | 17.0 % | 160 a second | 7 % |
+    | 1 | as it is | 5.6 ns | 1.3 %, 1,000 | 6.8 % | 60 | 3 % |
+    | 7 | as it was | 55.4 ns | 48.0 %, 27,300 | 25.4 % | 230 | 9 % |
+    | 7 | the first change | 7.7 ns | 1.4 %, 1,000 | 14.1 % | 220 | 6 % |
+    | 7 | the first two | 6.2 ns | 1.5 %, 1,100 | 9.3 % | 120 | 3 % |
+    | 7 | all three | 6.9 ns | 1.1 %, 1,000 | 6.9 % | 80 | 3 % |
+
+    One operation alone: `clock_gettime` 409 ns as it was and 341 as it is; a futex wake of
+    another cpu and the wake back 304 us and 169; a sleep of 50 us over by 287 us and 229. What
+    did not move is what a syscall costs under TCG: `getpid` 3.6 to 3.8 us, a `timer_create` and
+    a `timer_delete` 14 to 15 us.
+  - **The exploit.** That of CVE-2026-64560 on the same lab, four runs as an app on each
+    emulator, each on the snapshot: root in 2 of 4 on the emulator as it was (won after 146 and
+    167 s, and escaped in a third run), in 2 of 4 with the first two changes (125 and 101 s),
+    in 2 of 4 with the three changes (81 and 50 s) and in 3 of 4 on the emulator as it is
+    (153, 105 and 50 s). A racer made 0.6 rounds a second as it was and 1.4 as it is; to arm a
+    timer cost it 162 us of wall time for two calls and costs 46, to delete one 144 and 47; a
+    delete took over 150 us in 14 % of the calls as it was and in 6 % as it is. So the race is
+    still won, with 2.4 times the rounds in a second and a racer held a part of the time in a
+    hundred where it was held an eighth.
+  - **How it was checked.**
+    - The source, as above.
+    - The tests of QEMU that need no device (`boot-serial`, `machine-none`, `qom`, `qmp`,
+      `qmp-cmd`, `device-introspect`, `numa`, `readconfig`, `migration`) give the same answers
+      on the emulator as it is as on the one as it was.
+    - `clockstress` in the guest of both images, as root. No violation in 120 seconds on the
+      Android 17 image on the emulator as it is, nor on the one as it was: by each of five
+      threads 75 to 80 millions of reads of the counter, as it was 3 millions, and 63,000
+      sleeps, 2,800 execs of children, 330 unmaps of 32 MiB and 400,000 wake-ups over futexes
+      across cpus. No violation in 120 seconds on the Android 16 image with the three changes,
+      nor in 60 on the emulator as it is: 20 to 28 millions of reads by a thread, 23,000 to
+      45,000 sleeps, 700 to 1,700 execs. Six runs of 20 seconds more on the Android 17 image:
+      no violation. The kernel of the guest said nothing of its time or of a stall in any.
+    - A lab built from cold on the emulator with the three changes, that of the Android 16
+      image: 6.2 minutes, as on the emulator as it was, and its snapshot made and restored.
+    - Both exploits that had succeeded on the emulator as it was succeed on the one as it is.
+      That of CVE-2026-64560: root in 3 of 4 runs, after 153, 105 and 50 seconds. That of
+      CVE-2026-98260 on `android17-6.18-2026-09_r13`: root in 3 of 10 runs, against 2 of 6 on
+      the emulator as it was; a run of it is decided in its first cycles of a leak, which
+      capture every node or none.
+  - **Where the emulators are.** `~/qemu/build/aarch64` is the one the configuration names.
+    `build/aarch64-baseline` beside it is v11.1.4 as it was built, unmodified: what a proof was
+    made on matters, and it is what a change is measured against.
 
 ### Exploit
 
