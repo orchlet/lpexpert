@@ -346,12 +346,18 @@ image on the kernel of a GKI release, in QEMU.
   that ends the CVE as `failed`, as does a reviewer that gives no last word even in its
   closing turn. An exploit agent whose time ran out without a last word, also when the turn
   that was to give it was cut, gets one more turn to write its account and give it.
-- **Failure.** An agent whose CLI exits on an error (the network, its quota) cannot be gone
-  on with: the step starts again from scratch, in a new session, at most `attempts` times in
-  all. From scratch is the state the step began in: the files of the exploit agent's round
-  are put back to the exploit and the documents of the rounds before, and a half-written
-  document goes. After the last start the CVE is `failed`, and its record says which agent
-  failed and how.
+- **Failure.** A turn of the exploit agent whose CLI exits on an error (the network, its
+  quota) is asked again in its session, with what was run of what the turn changed: the CLI
+  keeps a session as it goes and `--resume` continues one whose turn was killed, as the
+  first round taken up again showed. A session that fails twice in a row cannot be gone on
+  with, nor can the first turn of a start, which has no session: the round then starts again
+  from scratch, in a new session, at most `attempts` times in all. A reviewer has one turn,
+  so for it a failure is the end of its start. From scratch is the state the step began in:
+  the files of the exploit agent's round are put back to the exploit and the documents of the
+  rounds before, and a half-written document goes. After the last start the CVE is `failed`,
+  and its record says which agent failed and how. Until 2026-12-05 every failure of a turn
+  started the round again from scratch, and what its runs had proved was dropped from its
+  row.
 - **A turn that does not end is cut.** A turn may take `turn` seconds. One still going then
   is killed; for the exploit agent, lpexpert compiles and runs what the agent changed in
   `exploit/` during that turn, as if the agent had asked, or says that nothing was run and

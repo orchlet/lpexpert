@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-05
 
+- An exploit agent whose turn failed is asked again in its session, and its round starts from
+  scratch only when the next turn fails too. Every failure started the round again and
+  dropped what its runs had proved from its row; that a session goes on after a killed turn
+  was shown by the first round taken up again.
 - A turn that did not end runs only what it changed in `exploit/`. A cut compared the exploit
   with the round's beginning, so a turn cut after runs made one more of the same exploit.
 - Say where the time of the vCPU threads goes under TCG, from `perf` over one race: 39 % in

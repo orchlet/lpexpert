@@ -253,3 +253,12 @@
   host while an agent measured its race and wrote what it saw into the knowledge of the
   device. Keep the host quiet while a run measures or races, and read what a run measured
   with the load of the host at the time in mind.
+- A premise about another program is tested the day it is written. "A session whose CLI
+  exited on an error cannot be gone on with" stood in the code from the first version, and
+  the first round taken up again, forty rounds later, went on in a session whose turn had
+  been killed. The round of CVE-2026-64560 on android17 then lost the row of what its runs
+  had proved to one failed turn, which asking again in the session would have survived.
+- A process is found by what it is. The script that stops a run took the first child of the
+  first child of the launcher; when the order of the children changed, the interrupt went to
+  the CLI of the agent instead of lpexpert, and the run went on with a new agent. Look the
+  process up by its command line, and say which one was signalled.

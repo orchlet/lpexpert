@@ -196,9 +196,9 @@ the documents and the runs as they were left.
 Every agent writes its analysis into a markdown document and keeps its last message to one
 JSON object, since the output of a turn is limited. The prompt says where the document goes
 and the harness checks for it: an agent that ended without it is asked again in its own
-session, and one that failed, on the network or on its quota, is started again from
-scratch, at most `attempts` times. A turn that runs out of time is cut and the session goes
-on from there. A step has no time budget unless one is configured: the number of times an
+session, and so is one whose turn failed, on the network or on its quota; one that fails
+twice in a row is started again from scratch, at most `attempts` times. A turn that runs out
+of time is cut and the session goes on from there. A step has no time budget unless one is configured: the number of times an
 agent is started is the limit, and a round ends with its agent's last word.
 
 The knowledge of the project is kept in its repository, under `knowledge/`, and is meant to
