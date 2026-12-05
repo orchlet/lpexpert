@@ -150,6 +150,32 @@ image on the kernel of a GKI release, in QEMU.
   known: it is a virtual machine of VMware on a laptop, which accounts no stolen time. The
   host is to be quiet while a run measures or races: loops of the test suite ran on it while
   an agent measured its race, and the document it wrote at 05:13 that day may count them.
+- **The speed of the emulator.** The user asked to improve it on 2026-12-05, after the holds
+  were written down. What was read in the source of QEMU 11.1.4, and not measured yet:
+  - The emulator has one global lock, which a vCPU thread takes for an access to a device,
+    for a register marked as I/O, and to halt; it is a plain `pthread_mutex`, so a thread that
+    finds it taken is put to sleep at once and loses tens of microseconds before it runs
+    again.
+  - The counters `CNTPCT_EL0` and `CNTVCT_EL0` are marked as I/O, for icount, where the
+    virtual clock is read under that lock: so every read of the clock in the guest takes it.
+    A guest reads the clock constantly, and the loops of an exploit that time a race read it
+    hundreds of thousands of times a second. Without icount the clock is the host's own.
+  - The third version of the interrupt controller (GICv3) would not help: the registers of
+    its cpu interface are marked as I/O the same way.
+  - The buffer of translated code is 1 GiB by default and is no limit.
+  Two changes are written, one commit each, on the branch `tcg-speed` of QEMU, in the
+  repository of the user's clone beside lpexpert; none is built or measured yet:
+  1. Under TCG without icount the counter is read without the lock.
+  2. A thread that finds the lock taken tries it a hundred times before it sleeps.
+
+  The plan: when no run is going, measure on the lab of the release that an exploit was
+  written for, once with the unmodified emulator and once with each change, what a guest
+  thread sees (`/tmp/lpx-research/lpx/holds.c`: the cost of a turn, of a read of the counter,
+    of a syscall, of a wake-up from another cpu, of a sleep and of a timer; the holds of
+  threads busy on one, two, four and seven cpus); adopt what helps and changes nothing the
+  guest can see but time; then run the exploit of CVE-2026-64560 as an app on the emulator
+  adopted, to see whether its race is still won. The unmodified emulator stays in
+  `build/aarch64-baseline` beside the one adopted, since what a proof was made on matters.
 
 ### Exploit
 

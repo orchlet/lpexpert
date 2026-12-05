@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-05
 
+- Write down what was read in the source of QEMU about the emulator's speed and the plan to
+  measure two changes of it, into the implementation.
 - An exploit agent whose turn failed is asked again in its session, and its round starts from
   scratch only when the next turn fails too. Every failure started the round again and
   dropped what its runs had proved from its row; that a session goes on after a killed turn
