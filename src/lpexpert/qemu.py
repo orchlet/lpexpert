@@ -312,21 +312,24 @@ def probe(root: str) -> str:
     return PROBE.replace("@root", root).replace("@escaped", ESCAPED_TOKEN)
 
 
+def device(
+    settings: DeviceSettings, release: Release, android: Path, runner: Runner, toolchain: Toolchain
+) -> QemuDevice:
+    """The device of a release: the Android image configured for its branch, on its kernel. A
+    branch without one has no device."""
+    branch = release.tag.rsplit("_r", 1)[0]
+    if branch not in settings.images:
+        raise LookupError(f"no Android image for {branch}: none is named in [device] images")
+    image = Image(android / "cuttlefish", settings.images[branch])
+    splice = Splice(image, release.tag, release.build, android / "gki", android / "splice")
+    return QemuDevice(settings, splice, android / "lab", runner, toolchain)
+
+
 def devices(
     settings: DeviceSettings, android: Path, runner: Runner, toolchain: Toolchain
 ) -> Callable[[Release], Device]:
-    """A device for every release: the Android image configured for its branch, on its kernel.
-    A branch without one has no device."""
-
-    def device(release: Release) -> Device:
-        branch = release.tag.rsplit("_r", 1)[0]
-        if branch not in settings.images:
-            raise LookupError(f"no Android image for {branch}: none is named in [device] images")
-        image = Image(android / "cuttlefish", settings.images[branch])
-        splice = Splice(image, release.tag, release.build, android / "gki", android / "splice")
-        return QemuDevice(settings, splice, android / "lab", runner, toolchain)
-
-    return device
+    """A device for every release."""
+    return lambda release: device(settings, release, android, runner, toolchain)
 
 
 class DeviceSettings(BaseModel):

@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-05
 
+- `bench/` measures an emulator against another: `holds.py`, what a guest thread sees of holds,
+  and `costs.py`, what one operation costs in the guest.
 - A lab checks the time of its guest on an emulator before its first run on it, and again when
   the emulator's binary is not the one it was checked with. `clockstress.c` runs for 60 seconds
   in the guest: the counter and `CLOCK_MONOTONIC` never go backwards, on a cpu nor from one cpu
