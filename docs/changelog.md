@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-05
 
+- A lab checks the time of its guest on an emulator before its first run on it, and again when
+  the emulator's binary is not the one it was checked with. `clockstress.c` runs for 60 seconds
+  in the guest: the counter and `CLOCK_MONOTONIC` never go backwards, on a cpu nor from one cpu
+  to another, no sleep ends before its moment, and the program ran as long as it was asked, by
+  the clock of the guest and by that of the host.
 - Unpack the links of a zip archive as links, and refuse an archive whose link leads out of it.
   The NDK links `clang` to the compiler of its version; the unpacker wrote the name of the
   target where the link belongs, so a toolchain fetched into an empty directory could compile

@@ -15,6 +15,7 @@ from lpexpert import btf
 from lpexpert.device import ESCAPED_TOKEN, ROOT_TOKEN, SHELF, Identity, Run, SECRETS
 from lpexpert.cuttlefish import Image
 from lpexpert.qemu import (
+    TIME_CHECK,
     ADB_PORT,
     CHATTER,
     READY,
@@ -224,6 +225,7 @@ class LabTests(unittest.TestCase):
             patch("lpexpert.qemu.Splice.build"),
             patch.object(QemuDevice, "_cold", built),
             patch.object(QemuDevice, "_restore"),
+            patch.object(QemuDevice, "check_time"),
         ):
             for n, tag in enumerate("abc"):
                 ready(lab, tag, 1000 + n)
@@ -233,6 +235,40 @@ class LabTests(unittest.TestCase):
             # One more is built: the lab used longest ago makes room for it.
             device("d").boot()
             self.assertEqual(sorted(found.name for found in lab.iterdir()), ["b", "c", "d"])
+
+    def test_a_lab_checks_the_time_of_its_guest_once_for_each_emulator(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        home = Path(temporary.name)
+        emulator = home / "qemu" / "qemu-system-aarch64"
+        emulator.parent.mkdir()
+        emulator.write_text("the first emulator\n")
+
+        def device() -> QemuDevice:
+            return QemuDevice(
+                DeviceSettings(labs=3, qemu=home / "qemu"),
+                Splice(Image(home / "cuttlefish", 1), "a", 1, home / "gki", home / "splice"),
+                home / "lab",
+                Runner(home / "runner"),
+                Toolchain(home / "toolchain"),
+            )
+
+        def built(device: QemuDevice) -> None:
+            device.lab.mkdir(parents=True)
+            (device.lab / READY).write_text("")
+
+        with (
+            patch("lpexpert.qemu.Splice.build"),
+            patch.object(QemuDevice, "_cold", built),
+            patch.object(QemuDevice, "_restore"),
+            patch.object(QemuDevice, "check_time") as checked,
+        ):
+            device().boot()
+            device().boot()
+            checked.assert_called_once()
+            emulator.write_text("another emulator\n")
+            device().boot()
+            self.assertEqual(checked.call_count, 2, "another emulator is checked too")
 
 
 class AdbTests(unittest.TestCase):
@@ -652,6 +688,75 @@ class CheckTests(unittest.TestCase):
     def test_a_device_on_which_no_other_domain_reads_the_escaped_secret_is_refused(self):
         with self.assertRaises(RuntimeError):
             Checked(Oracle("shell"), Path("/nowhere")).check()
+
+
+class Clock(Adb):
+    """adb to a guest on which clockstress ends with ``last``: its summary of what it found, or
+    None where it printed none, on a guest too slow or too broken to come to an end."""
+
+    def __init__(self, last: str | None) -> None:
+        super().__init__()
+        self.last = last
+        self.pushed: list[tuple[Path, str]] = []
+        self.asked: list[tuple[str, int]] = []
+
+    def push(self, program: Path, where: str) -> None:
+        self.pushed.append((program, where))
+
+    def shell(self, script: str, timeout: int) -> str:
+        self.asked.append((script, timeout))
+        said = "clockstress: the counter gains 1000.010 ticks a us\n"
+        if self.last is None:
+            return said
+        if "7 violations" in self.last:
+            said += "VIOLATED: the counter went backwards on one cpu by 16 ns\n"
+            said += "VIOLATED: the counter went backwards on one cpu by 32 ns\n"
+        return said + self.last + "\n"
+
+
+def ended(seconds: float, violations: int = 0) -> str:
+    return f"clockstress: {violations} violations; {seconds:.2f} s went by the clock"
+
+
+class TimeCheckTests(unittest.TestCase):
+    def checked(self, clock: Clock) -> None:
+        """Check the time of a guest on whose emulator TIME_CHECK and 5 s went by on the host."""
+        with patch("lpexpert.qemu.time.monotonic", side_effect=[1000.0, 1000.0 + TIME_CHECK + 5]):
+            Checked(clock, Path("/nowhere")).check_time()
+
+    def test_a_device_on_which_the_guest_keeps_its_time_passes(self):
+        clock = Clock(ended(TIME_CHECK + 0.01))
+        self.checked(clock)
+        self.assertEqual(
+            (clock.pushed, clock.asked),
+            (
+                [(Path("/nowhere/probe"), f"{SHELF}/clockstress")],
+                [(f"{SHELF}/clockstress {TIME_CHECK}", TIME_CHECK + 300)],
+            ),
+        )
+
+    def test_a_device_on_which_the_time_of_the_guest_is_not_sound_is_refused(self):
+        with self.assertRaises(RuntimeError) as refused:
+            self.checked(Clock(ended(TIME_CHECK + 0.01, 7)))
+        self.assertEqual(
+            str(refused.exception),
+            "the time of the guest is not sound on a device: the counter went backwards on one cpu",
+        )
+
+    def test_a_device_whose_clock_says_less_went_by_than_was_asked_is_refused(self):
+        with self.assertRaises(RuntimeError) as refused:
+            self.checked(Clock(ended(TIME_CHECK - 0.5)))
+        self.assertIn(f"did not run for {TIME_CHECK} s", str(refused.exception))
+
+    def test_a_device_whose_clock_ran_ahead_of_the_host_is_refused(self):
+        with self.assertRaises(RuntimeError) as refused:
+            self.checked(Clock(ended(TIME_CHECK + 60)))
+        self.assertIn(f"did not run for {TIME_CHECK} s", str(refused.exception))
+
+    def test_a_device_on_which_the_check_of_the_time_never_ended_is_refused(self):
+        with self.assertRaises(RuntimeError) as refused:
+            self.checked(Clock(None))
+        self.assertIn(f"did not run for {TIME_CHECK} s", str(refused.exception))
 
 
 class FingerprintTests(unittest.TestCase):

@@ -1,6 +1,7 @@
 """A device in QEMU: Android from a Cuttlefish image on the kernel of an official GKI release,
 reached over its serial console and over adb."""
 
+import hashlib
 import json
 import logging
 import os
@@ -14,6 +15,7 @@ import threading
 import time
 from contextlib import suppress
 from datetime import datetime, timezone
+from importlib.resources import files
 from pathlib import Path
 from collections.abc import Callable
 from typing import Any
@@ -48,6 +50,10 @@ VCPUS = 8
 SNAPSHOT = "booted"
 READY = "ready"
 TYPES = "types.h"
+# What a lab keeps of the emulator whose guest time it checked: the digest of the emulator.
+CHECKED = "checked"
+# How long the check of the guest's time loads it.
+TIME_CHECK = 60
 # adb of lpexpert's own: a server of its own, and the guest on a port outside those an adb
 # server scans for emulators.
 ADB_SERVER, ADB_PORT = 5038, 4545
@@ -525,6 +531,13 @@ class Adb:
         )
 
 
+def _digest(binary: Path) -> str:
+    """The digest of the emulator's binary: what a lab keeps of the emulator it was checked
+    with."""
+    with binary.open("rb") as opened:
+        return hashlib.file_digest(opened, "sha256").hexdigest()
+
+
 def oldest(lab: Path, keep: int) -> list[Path]:
     """The ready labs to drop so that ``keep`` of them stay, the one used longest ago first."""
     ready = sorted(
@@ -599,6 +612,43 @@ class QemuDevice:
             self._evict()
             self._cold()
         self._restore()
+        self._checked()
+
+    def _checked(self) -> None:
+        """Check the time of the guest once for an emulator: the first time the lab runs on
+        it, and again when the emulator's binary is not the one it was checked with."""
+        kept = self.lab / CHECKED
+        emulator = _digest(self.settings.qemu.expanduser() / "qemu-system-aarch64")
+        if not kept.is_file() or kept.read_text() != emulator:
+            self.check_time()
+            kept.write_text(emulator)
+
+    def check_time(self) -> None:
+        """Make sure the emulator keeps the time of the guest sound while it is loaded: the
+        counter and CLOCK_MONOTONIC never go backwards, on a cpu nor from one cpu to another,
+        and no sleep ends before it was asked to. What a run measures on an emulator that
+        fails here means nothing. The program is `clockstress.c`, in this package."""
+        self.adb.push(
+            self._program(files("lpexpert").joinpath("clockstress.c").read_text()),
+            f"{SHELF}/clockstress",
+        )
+        began = time.monotonic()
+        said = self.adb.shell(f"{SHELF}/clockstress {TIME_CHECK}", timeout=TIME_CHECK + 300)
+        found = re.search(
+            r"^clockstress: (\d+) violations; (\d+\.\d\d) s went by the clock$", said, re.M
+        )
+        if found is None or not TIME_CHECK <= float(found[2]) <= time.monotonic() - began:
+            # Less went by than was asked, or more than on the host: the clock of the guest is
+            # not to be trusted, so what the program checked is not to be trusted either.
+            raise RuntimeError(
+                f"the check of the time did not run for {TIME_CHECK} s on {self}: {said.strip()[-500:]}"
+            )
+        if int(found[1]):
+            broken = sorted(set(re.findall(r"^VIOLATED: (.*?) by -?\d+ ns$", said, re.M)))
+            raise RuntimeError(f"the time of the guest is not sound on {self}: {'; '.join(broken)}")
+        logger.info(
+            "%s: the time of the guest is sound, %s", self, found[0].removeprefix("clockstress: ")
+        )
 
     def types(self) -> Path:
         """The file where the kernel's types are listed as its compiler laid them out,

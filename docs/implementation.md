@@ -104,6 +104,18 @@ image on the kernel of a GKI release, in QEMU.
   more, a panic most likely, is reported with the last
   lines of the kernel's console; and what the device kept is still read when the wait for the
   exploit had to be given up.
+- **The time of the guest.** A lab checks the time of its guest on an emulator before its first
+  run on it, and again when the emulator is not the one it was checked with, which the lab knows
+  by the digest of `qemu-system-aarch64` that it keeps in `checked`. `check_time` runs
+  `clockstress.c`, in the package, for 60 seconds as root: five threads, on five cpus, read the
+  counter and `CLOCK_MONOTONIC` and make sure that neither goes backwards on a cpu nor from one
+  cpu to another, and that the two keep their distance; a sixth sleeps until moments it chooses
+  and makes sure that no sleep ends before its moment; meanwhile children are exec'd on a
+  seventh cpu, 32 MiB are mapped, touched and unmapped on an eighth, and threads wake each other
+  with futexes across cpus. A lab refuses the emulator when something was violated, and when the
+  program did not run as long as it was asked, by the clock of the guest or by that of the
+  host: the first says that the time of the guest is not sound, the second that the check proved
+  nothing. It takes 64 seconds, once for each lab and emulator.
 - **Labs.** `<data_dir>/android/lab/<tag>/` holds the disk (2 GB), an overlay with the snapshot
   (3 GB), and logs: 5 GB a release. At most `[device] labs` ready labs are kept: when a lab is
   built and there is no place for it, the one used longest ago is dropped, and built again
@@ -644,7 +656,7 @@ Exploitations run one at a time, so there is no concurrency to set.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `qemu` | `~/qemu/build/aarch64` | Where `qemu-system-aarch64` and `qemu-img` are, from a clone built with `--target-list=aarch64-softmmu` |
+| `qemu` | `~/qemu/build/aarch64` | Where `qemu-system-aarch64` and `qemu-img` are, from a clone built with `--target-list=aarch64-softmmu`; a lab checks the time of its guest once on each binary it finds here |
 | `labs` | `3` | Ready labs kept at once, 5 GB each |
 | `memory` | `4096` | Memory of the guest, in MiB |
 | `images` | `android17-6.18-2026-09` → 17087704, `android16-6.12-2025-09` → 15581820 | The Cuttlefish build a branch's kernel is spliced into, by ACK branch; a branch without one has no device |
