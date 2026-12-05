@@ -133,13 +133,23 @@ image on the kernel of a GKI release, in QEMU.
   be delayed between two reads, with interrupts off and a lock held, is delayed by them alone:
   the race of that exploit is won through a hold, and on a phone nothing stops a cpu between
   two such instructions. A race that needs a thread to be held is easier here than on a device,
-  the other way round from the question that was asked. Where the holds come from is not
-  known: in three hours each vCPU thread of the emulator waited for about 1 % of its runtime
+  the other way round from the question that was asked. Where the holds come from was measured
+  on 2026-12-05, while three runs of the same exploit raced. Not from the scheduler of the
+  host: in three hours each vCPU thread of the emulator waited for about 1 % of its runtime
   for a cpu and was preempted 9,000 times against 2.8 million sleeps of its own, and the
-  kernel saw no cpu pressure, which leaves what is above the host: it is a virtual machine of
-  VMware on a laptop, which accounts no stolen time. The host is to be quiet while a run
-  measures or races: loops of the test suite ran on it while an agent measured its race, and
-  the document it wrote at 05:13 that day may count them.
+  kernel saw no cpu pressure. The vCPU threads were on a cpu for 53 to 97 % of the time and
+  off it in waits of their own, in the emulator. Of the time they were on a cpu (`perf`, 40 s
+  of one race, 199 samples a second per thread): 39 % in the generated code of the guest; 46 %
+  in the code of the emulator, of which 12 % look a translation block up, 10 % walk page
+  tables and fill the TLB, 7 % read and write system registers and rebuild the flags, and 7 %
+  compute pointer authentication; and 11 % in the kernel, most of it waking a thread that
+  waited for a lock of the emulator. So a guest thread runs for about two fifths of the time
+  of its vCPU, and what an agent sees as holds is the cost of the emulator gathered in the
+  events that make a thread leave its block of code: an interrupt, a flush of the TLB, a miss,
+  each 10 to 100 times slower than on a phone. What the layer above the host adds is not
+  known: it is a virtual machine of VMware on a laptop, which accounts no stolen time. The
+  host is to be quiet while a run measures or races: loops of the test suite ran on it while
+  an agent measured its race, and the document it wrote at 05:13 that day may count them.
 
 ### Exploit
 

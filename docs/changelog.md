@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-05
 
+- Say where the time of the vCPU threads goes under TCG, from `perf` over one race: 39 % in
+  the generated code of the guest, 46 % in the code of the emulator (looking blocks up,
+  walking page tables, system registers, pointer authentication) and 11 % in the kernel,
+  mostly waking a thread that waits for a lock of the emulator. The holds a guest thread sees
+  are that cost, not the scheduler of the host.
 - Write what holds guest threads under TCG into the implementation: a busy guest thread is
   off its cpu most of the wall time in short holds, which the race of an exploit is won
   through, so such a race is easier on the test bed than on a phone. The host is to be quiet
