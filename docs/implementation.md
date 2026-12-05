@@ -441,11 +441,25 @@ image on the kernel of a GKI release, in QEMU.
   exploit record, and the next `lpexpert exploit` takes the CVE up from the store: a round
   that had its last word is not made again, its files are put back from the materials, and it
   is evaluated and reflected on, each unless the store holds that verdict already; a round
-  that was cut short before is started again from what
-  the rounds before left (at most `attempts` times, then the CVE is `failed`); and a finished
+  that was open goes on where it stopped (below); and a finished
   round is followed by the next, as long as `rounds` allows. A CVE whose record is written is
   never taken up again, whatever its status; to take one up again, delete its rows from
   `exploit` and `exploit_round` by hand.
+- **A round taken up again.** After every turn of a round, and after every run, the round is
+  kept as a closed one is at its end (`exploit/` and everything under its notes, with the
+  materials) and its row says its session and what the runs proved so far. Every run checks
+  the kernel tree out before it takes a CVE up, so what the tree holds counts for nothing. A
+  round that an earlier run left open, with a turn that ended, goes on where that run
+  stopped: the rounds before are put back as they ended and that round as it was kept, the
+  agent is resumed in the session of its last turn, told that lpexpert was stopped and taken
+  up again, and the record of runs in `notes/round-N/RUNS.md` is appended to, with the runs
+  before still counted. So it is whether the run was killed, stopped on an error or
+  interrupted, and no start is spent on it. A round with no turn that ended is started again
+  from what the rounds before left, as is one whose session the CLI cannot go on with (at
+  most `attempts` times, then the CVE is `failed`). The first such case: the rerun of
+  CVE-2026-64560 on `android17-6.18-2026-09` was killed at the limit of 18 hours of the
+  script that launched it, with round 1 open after 18 hours, 47 turns and 35 runs as an app;
+  its files were put under the materials by hand and its row was completed by hand.
 - **Results.** An `exploit` row per CVE and branch: the release, the status (`exploited`,
   `unexploitable`, `failed`), the rounds, the runs as an app and as the shell user, the most
   a run of each proved, the last word on it, where the exploit and the materials are, and the

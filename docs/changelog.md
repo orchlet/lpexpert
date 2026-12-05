@@ -4,6 +4,13 @@ Newest first.
 
 ## 2026-12-05
 
+- A round that an earlier run left open goes on where that run stopped, in the session of its
+  last turn and without a start more. The rerun of CVE-2026-64560 on android17 was killed by
+  the limit of 18 hours of the script that launched it with round 1 open: 18 hours, 47 turns
+  and 35 runs as an app, which a restart would have begun again from nothing. After every
+  turn and every run a round is now kept with the materials and its row says its session and
+  what the runs proved, and the next run puts the round back from there after checking the
+  kernel tree out.
 - Cut a turn after two hours instead of one. The limit is on a turn, which is several
   answers, and at an hour six of the 47 turns of a round in 18 hours were cut, each on a
   request in flight; the longest turn that ended by itself took 50 minutes.

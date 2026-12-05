@@ -231,3 +231,13 @@
   without counting the cuts, and six of the 47 turns of the next round were cut, each on a
   request in flight. Count what a limit cuts on the run that follows, and compare it with the
   longest passage that ended by itself.
+- A limit outside the system is a limit of the system. The script that launches a run had a
+  limit of 18 hours, from the days when a CVE took four; with no time budget a round ran 18
+  hours, the limit killed the run with the round open, the process of the agent was left
+  behind, and 18 hours of work stood in a tree that the next run would have cleaned. When a
+  budget is taken out of the configuration, look for the one the launcher still has.
+- What a run leaves is not what the next run finds. Every path that takes a CVE up again was
+  tested with a round that had ended, or with the tree as a run had cleaned it, and with the
+  tree as it stands: the next run checks the kernel out first, which removes everything the
+  agents left in it. Keep what must survive with the materials as the round goes, and read
+  what a run does before its first agent before relying on the tree.

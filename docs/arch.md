@@ -189,7 +189,9 @@ session of its own:
 The exploit agent is started at most `rounds` times for a CVE on a branch. When that is used
 up without a success the CVE is failed, for now, and what every round left is gathered in
 one place. Rounds are counted in the store, so a run that was interrupted is taken up where
-it stopped, and starting `lpexpert exploit` again cannot get past the limit.
+it stopped, and starting `lpexpert exploit` again cannot get past the limit. A round that was
+open when the run was interrupted goes on in the session of its last turn, with the exploit,
+the documents and the runs as they were left.
 
 Every agent writes its analysis into a markdown document and keeps its last message to one
 JSON object, since the output of a turn is limited. The prompt says where the document goes
