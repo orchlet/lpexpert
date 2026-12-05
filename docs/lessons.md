@@ -262,3 +262,9 @@
   first child of the launcher; when the order of the children changed, the interrupt went to
   the CLI of the agent instead of lpexpert, and the run went on with a new agent. Look the
   process up by its command line, and say which one was signalled.
+- A road is driven on the real thing before it is trusted. The toolchain in use was unpacked by
+  another tool when it was first needed, and the unpacker of the project met the real archive
+  for the first time on 2026-12-05: it had written the name of a link's target where the link
+  belongs, so a toolchain fetched into an empty directory could compile nothing. Fetch into an
+  empty directory, build a lab from nothing, take a clone fresh: each road once, by the code
+  that will take it.

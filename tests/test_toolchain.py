@@ -1,6 +1,7 @@
 import hashlib
 import json
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -14,13 +15,21 @@ from lpexpert import toolchain
 from lpexpert.toolchain import API, FLAGS, INSIDE, Toolchain
 
 
-def archive(root: Path) -> Path:
-    """An NDK archive in miniature: the toolchain under its path, and files outside it."""
+def archive(root: Path, link: str | None = f"aarch64-linux-android{API}-clang") -> Path:
+    """An NDK archive in miniature: the toolchain under its path, and files outside it. The
+    toolchain links `clang++` to `clang`, as the NDK does, unless ``link`` says otherwise."""
     path = root / "ndk.zip"
     with zipfile.ZipFile(path, "w") as zipped:
         clang = zipfile.ZipInfo("/".join((*INSIDE, "bin", f"aarch64-linux-android{API}-clang")))
         clang.external_attr = 0o755 << 16
         zipped.writestr(clang, "#!/bin/sh\nexit 0\n")
+        if link is not None:
+            # How a zip holds a link: the one it links to as its content, and the bits of a link.
+            linked = zipfile.ZipInfo(
+                "/".join((*INSIDE, "bin", f"aarch64-linux-android{API}-clang++"))
+            )
+            linked.external_attr = (stat.S_IFLNK | 0o777) << 16
+            zipped.writestr(linked, link)
         zipped.writestr("/".join((*INSIDE, "sysroot/usr/lib/libc.a")), "libc")
         zipped.writestr("android-ndk-r30/NOTICE", "notice")
         zipped.writestr("android-ndk-r30/source.properties", "props")
@@ -109,12 +118,33 @@ class ToolchainTests(unittest.TestCase):
         download.assert_called_once()
         self.assertEqual(download.call_args.args[0], toolchain.REPOSITORY + toolchain.ARCHIVE)
         files = sorted(
-            str(found.relative_to(self.home)) for found in self.home.rglob("*") if found.is_file()
+            str(found.relative_to(self.home))
+            for found in self.home.rglob("*")
+            if found.is_file() and not found.is_symlink()
         )
         self.assertEqual(files, ["bin/aarch64-linux-android34-clang", "sysroot/usr/lib/libc.a"])
         self.assertEqual(
             (self.home / "bin" / "aarch64-linux-android34-clang").stat().st_mode & 0o777, 0o755
         )
+        self.assertEqual(
+            (self.home / "bin" / "aarch64-linux-android34-clang++").readlink(),
+            Path("aarch64-linux-android34-clang"),
+        )
+
+    def test_an_archive_whose_link_leads_out_of_it_stops_everything(self):
+        zipped = archive(self.root, link="../../NOTICE")
+
+        def write(url: str, path: Path) -> None:
+            path.write_bytes(zipped.read_bytes())
+
+        with (
+            patch.object(toolchain.gki, "download", side_effect=write),
+            patch.object(toolchain, "SHA1", hashlib.sha1(zipped.read_bytes()).hexdigest()),
+        ):
+            with self.assertRaises(RuntimeError) as refused:
+                Toolchain(self.home).prepare()
+        self.assertIn("outside the archive", str(refused.exception))
+        self.assertFalse((self.home / "bin" / "aarch64-linux-android34-clang").exists())
 
     def test_an_archive_that_is_not_what_google_lists_stops_everything(self):
         zipped = archive(self.root)

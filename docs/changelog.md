@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-05
 
+- Unpack the links of a zip archive as links, and refuse an archive whose link leads out of it.
+  The NDK links `clang` to the compiler of its version; the unpacker wrote the name of the
+  target where the link belongs, so a toolchain fetched into an empty directory could compile
+  nothing. The toolchain in use was unpacked another way, so nothing showed it until a benchmark
+  run fetched the NDK into an empty directory.
 - A test of a guest that answers no more went to adb itself: it started an adb server on the
   port of lpexpert and left it behind. The guest of that test connects nowhere now.
 - Write down what was read in the source of QEMU about the emulator's speed and the plan to

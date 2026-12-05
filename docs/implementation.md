@@ -32,7 +32,10 @@ Built on 2026-12-02, after a plan of the same day; what is measured here is from
   `<data_dir>/toolchain/` and links every exploit with
   `aarch64-linux-android34-clang -static`: one aarch64 executable with bionic in it. A binary
   linked with glibc does not live long as an app: the seccomp filter of an app kills it at
-  the `rseq` call glibc makes at its start. The first test binary ended with `exit 159`.
+  the `rseq` call glibc makes at its start. The first test binary ended with `exit 159`. The
+  toolchain holds 38 links, `clang` to the compiler of its version among them, which
+  `lpexpert.archives.unzip` makes as links; an archive whose link leads out of it is refused.
+  Fetched into an empty directory on 2026-12-05, the toolchain compiled.
 
 ### Device
 

@@ -1,6 +1,8 @@
 """Unpacking what Google's repository serves. An archive is data: every entry goes where its
-name under the archive's root says, with the bits it carries, and nowhere else."""
+name under the archive's root says, with the bits it carries, and nowhere else; a link links
+to what the archive holds, or the archive is refused."""
 
+import stat
 import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -26,6 +28,14 @@ def unzip(archive: Path, directory: Path, drop: int = 1, under: tuple[str, ...] 
             if parts is not None:
                 target = directory.joinpath(*parts)
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if (member.external_attr >> 16) & 0o170000 == stat.S_IFLNK:
+                    link = zipped.read(member).decode()
+                    if not (target.parent / link).resolve().is_relative_to(directory.resolve()):
+                        raise RuntimeError(
+                            f"{member.filename} links to {link}, outside the archive"
+                        )
+                    target.symlink_to(link)
+                    continue
                 target.write_bytes(zipped.read(member))
                 target.chmod((member.external_attr >> 16) & 0o777 or 0o644)
 
