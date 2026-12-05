@@ -4,6 +4,8 @@ Newest first.
 
 ## 2026-12-05
 
+- The documents of the devices say what the emulator as it is costs, beside what the emulator
+  as it was cost, and which of what was measured then no longer holds.
 - The emulator is faster: five commits on the branch `lpexpert` of the clone of QEMU. Under TCG
   without icount the counter is read without the big lock, a thread tries the lock a hundred
   times before it sleeps on it, and the thread of a cpu that halted waits 200 us for what wakes

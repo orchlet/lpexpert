@@ -1,5 +1,15 @@
 # An exec cycle costs 25 to 31 ms of guest cpu
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+By `bench/costs.py` an exec of a static binary of 9 MB, again and again from the thread that leads,
+costs 7.9 ms of the time of its process on its cpu on the emulator as it is, and 10.6 ms on the one as
+it was. An exec from a thread that does not lead, which waits for the leader to go, is the cycle this
+document counts; what it costs on the emulator as it is was not measured again. A fork with its exit
+and its wait costs 3.6 ms where it cost 6.5.
+
 A helper with three file descriptors (two pipes and its own binary, a static aarch64
 executable of about 700 KB), whose non-leader thread calls execve on that binary again and
 again: one cycle takes 25 to 31 ms of guest cpu time. The time is CLOCK_PROCESS_CPUTIME_ID,

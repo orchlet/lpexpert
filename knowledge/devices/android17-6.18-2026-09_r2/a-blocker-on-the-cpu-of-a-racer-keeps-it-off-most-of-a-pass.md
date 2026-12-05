@@ -1,5 +1,15 @@
 # A blocker on the cpu of a racer keeps it off the cpu for most of a pass
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+So before any blocker ran, the emulator held a racer for 5 us to 5 ms seven parts of the time in ten.
+On the emulator as it is it holds one part in ten, a pass of 2040 deletes takes about 100 ms
+where it took 290 to 345, and the exploit made 2.4 times the rounds a second and won in 3 of 4 runs.
+The balance between more execs and fewer deletes that this document measured may have moved with that:
+measure it again before leaning on it.
+
 Seven racer threads, one to a cpu (0 to 6), each at nice 10, and on each of those cpus a
 thread at nice 0 that, while a delete pass runs, sleeps 800 us (nanosleep) and then spins
 200 us reading the virtual counter. The kernel is built with CONFIG_PREEMPT=y and without

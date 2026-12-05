@@ -1,5 +1,22 @@
 # A vCPU thread is stopped by the host hundreds of times a second
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+Seven threads that read the counter no longer wait for one lock. Measured with `bench/holds.py` on this
+lab, 3 s, the median over the threads:
+
+| cpus busy | a turn | gaps over 50 us | over 300 us | over 1 ms | the longest |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 5.6 ns | 470 a second | 60 a second | 2 a second | 105 ms |
+| 7 | 6.9 ns | 420 a second | 80 a second | 1 a second | 2 ms |
+
+As it was: 8.3 ns a turn alone and 55 beside six others, with 2,000 and 10,700 gaps over 50 us a
+second. The loop is no longer slower on seven cpus than on one; the counter still goes on while a
+vCPU thread is stopped, and the time of a loop is still set by the stops. A second on one vCPU is
+still counted in hundreds of stops, the most of them under 50 us.
+
 Run 45 (as the app), at the start of the run: the same loop of 2,000,000 turns on 1, 2, 4 and
 7 cpus at once. The virtual counter was read every 64 turns; a gap is a jump of the counter
 from one block to the next.

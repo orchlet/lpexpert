@@ -1,5 +1,15 @@
 # Seven racers arming timers on one helper: 270 us per timer, the helper idle
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+On the emulator as it is, to arm a timer costs 46 us of wall for its two calls and to delete one 47 us,
+by the median over the lines of the racers in four runs of the same exploit, where this document says
+270 and 81 to 100: the emulator was where the time went, not the lock of the helper. A racer makes 1.4
+rounds a second (0.6 as it was), and the spray and the clear cost 33 and 29 us a call. The racers still
+take turns on the `sighand` lock of the helper; what that costs alone was not measured.
+
 Shown by run 25 (app). Seven threads, one per guest cpu 0..6, each create and arm 2040 POSIX
 timers (`timer_create` for the clock of another process, then `timer_settime` with one absolute
 expiry far ahead, the same for every timer) on one helper process, which is blocked the whole time.

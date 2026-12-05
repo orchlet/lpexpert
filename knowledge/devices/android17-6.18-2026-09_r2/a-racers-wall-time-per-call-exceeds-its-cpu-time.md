@@ -1,5 +1,17 @@
 # A racer's wall time per call exceeds its own cpu time
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+The same race ran four times as an app on the emulator as it is. By the median over the lines of the
+racers: to arm a timer costs 46 us of wall for its two calls, to delete one 47 us, to spray an object
+33 us and to clear one 29 us, where it cost 162, 144, 75 and 73; a racer made 1.4 rounds a second where
+it made 0.6. A delete took over 150 us of wall in 6 % of the calls (14 % as it was) and over 1 ms in
+0.4 % (2 %), and those took 9 % of the time (12 %). The cpu time of a racer against its wall time was
+not measured again. The stops to look for are now a thousand holds of 5 to 50 us and 80 of 300 to
+1000 us a second on a cpu, where there were 27,000 and 230.
+
 Seven racer threads pinned to cpu 0-6, each with 2040 process cpu timers on one helper that
 execs on cpu 7. Per call, own cpu time (CLOCK_THREAD_CPUTIME_ID) and wall time:
 

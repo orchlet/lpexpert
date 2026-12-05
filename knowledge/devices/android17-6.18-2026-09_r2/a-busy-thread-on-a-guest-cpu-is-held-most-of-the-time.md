@@ -1,5 +1,24 @@
 # A busy thread on a guest cpu is without its cpu most of the time, in short holds
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+Measured again the same way, a loop with a read of the counter every 64 turns and the gaps between two
+reads counted (`bench/holds.py`, 3 s, the median over the threads), on the emulator as it is:
+
+| cpus busy | a turn | held 5 to 50 us | held 50 us to 5 ms | holds of 300 to 1000 us | the longest hold |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 5.6 ns | 1.3 % of the time, 1,000 a second | 6.8 % | 60 a second | 105 ms |
+| 7 | 6.9 ns | 1.1 %, 1,000 | 6.9 % | 80 | 2 ms |
+
+As it was: 8.3 ns a turn alone and 55 beside six others; held 5 to 50 us for 6 % of the time alone and
+48 % beside six others (3,500 and 27,300 gaps a second); the longest hold 116 ms and 3 ms. So the title
+no longer holds: a busy thread is on its cpu 90 to 98 % of the time by the count of the guest, and what
+is left of the holds is the guest's own, the timer tick and what Android does in the background. The
+first of the consequences below stands in its principle and far less in its numbers; the others were
+measured as it was.
+
 Shown by run 20 (app, exploit reading the virtual counter `cntvct_el0` in a plain loop for 10 s,
 pinning one thread to each of cpus 4..7, nothing else of the exploit on those cpus). Per thread:
 

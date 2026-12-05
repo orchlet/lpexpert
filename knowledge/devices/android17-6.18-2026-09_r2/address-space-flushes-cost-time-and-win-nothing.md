@@ -1,5 +1,15 @@
 # An address-space flush before a syscall costs time and wins nothing
 
+**Measured on the emulator as it was.** It was made faster on 2026-12-05: every read of the virtual
+counter had taken the lock of the emulator, and a thread that found that lock taken was put to sleep at
+once.
+
+By `bench/costs.py` the call itself, an `mprotect` of 1 GiB and 64 KiB with no page in it, costs 5 us on
+the emulator as it is and 6 us on the one as it was, and a page fault 60 us where it cost 166. What the
+flush costs the other cpus, and whether it wins anything, was not measured again. That it won nothing
+was shown as it was, where the emulator already held a busy thread a quarter of the time on its own and
+almost three quarters beside six others.
+
 What the exploit did: `mprotect()` of a 1 GiB + 64 KiB mapping (PROT_NONE and PROT_READ
 in turn) right before a `timer_delete()`. The kernel then runs `flush_tlb_mm()` on arm64
 (`tlbi aside1is`), and the emulator takes every virtual cpu out of its translation loop for
