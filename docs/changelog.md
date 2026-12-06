@@ -9,6 +9,9 @@ Newest first.
   (`a-victim-parked-on-a-lock-dies-when-the-exploit-says.md`) and revisions of five documents
   of the exploit knowledge. So for what the agent and the evaluator of CVE-2026-64560 on
   android17 added on 2026-12-05, committed then without an entry here.
+- What the agent of CVE-2026-64560 on android16-6.12-2025-09 (r38) left of the device in the
+  knowledge: `what-an-app-meets-on-this-device.md`. The five-CVE batch was reset afterwards
+  for a rerun on another model; the exploit materials and their rows are gone from the store.
 
 ## 2026-12-05
 
