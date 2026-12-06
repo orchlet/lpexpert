@@ -17,6 +17,7 @@ from orchlet.runners import CancellationToken
 from lpexpert import claude
 from lpexpert.claude import (
     SANDBOX,
+    STREAM_FILTER,
     ClaudeBackend,
     ClaudeSettings,
     knowing,
@@ -114,6 +115,23 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((reply.text, reply.exit_code), ("done", 0))
 
+    def test_the_stream_filter_drops_the_per_token_frames(self):
+        init = json.dumps({"type": "system", "subtype": "init", "session_id": "s"})
+        tokens = json.dumps({"type": "system", "subtype": "thinking_tokens", "estimated_tokens": 1})
+        assistant = json.dumps({"type": "assistant", "message": {"content": []}})
+        closing = json.dumps({"type": "result", "subtype": "success", "result": "done"})
+        self.answer(
+            "result.json", "\n".join([init, tokens, assistant, "not an event", closing]) + "\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-I", str(STREAM_FILTER), self.executable],
+            input="",
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(done.stdout, "\n".join([init, assistant, "not an event", closing]) + "\n")
+
     async def test_an_existing_session_is_resumed(self):
         self.answer("result.json", json.dumps({"type": "result", "result": "ok"}))
         reply = await ClaudeBackend(executable=self.executable).run_turn(
@@ -139,7 +157,7 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
             "session", resume=False
         )
         self.assertNotIn("--no-session-persistence", command)
-        self.assertEqual(command[2:6], ["--bare", "--add-dir", "/data", "--output-format"])
+        self.assertEqual(command[5:9], ["--bare", "--add-dir", "/data", "--output-format"])
         self.assertEqual(option(command, "--permission-mode"), "plan")
         self.assertEqual(option(command, "--tools"), "Read")
         self.assertEqual(option(command, "--model"), "opus")

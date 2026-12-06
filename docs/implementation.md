@@ -994,7 +994,7 @@ artifacts (`stdout.log`, `launch.json`, ...) in one place.
 
 | Flags | Why |
 | --- | --- |
-| `-p --output-format stream-json --verbose` | The turn's events stream onto stdout, which the attempt's `stdout.log` is wired to, so a turn in flight can be watched; the backend reads back only the closing `result` line. The stream is noisier than one result object (every message and its thinking is a line) — that is the point. |
+| `-p --output-format stream-json --verbose` | The turn's events stream onto stdout, which the attempt's `stdout.log` is wired to, so a turn in flight can be watched; the backend reads back only the closing `result` line. The command runs through `stream.py`, which drops the CLI's per-token `thinking_tokens` frames (ten thousand a turn) and passes everything else as it is. |
 | `--session-id <uuid4>` or `--resume <id>` | The backend picks the ID, so a killed process leaves a traceable session. `FixedSession` resumes one, every other attempt starts fresh. |
 | `--permission-prompts none --permission-mode <mode>` | Nothing can wait for a person. |
 | `--setting-sources user` | The user's settings (login, model) and nothing from the working directory. |

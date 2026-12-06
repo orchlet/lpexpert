@@ -4,9 +4,10 @@ Newest first.
 
 ## 2026-12-06
 
-- The agent CLI now streams (`--output-format stream-json --verbose`): a turn's events land
-  in the attempt's `stdout.log` as they happen, so a run can be watched live; the backend
-  reads back only the closing `result` line.
+- The agent CLI now streams (`--output-format stream-json --verbose`) through `stream.py`,
+  which drops the CLI's per-token `thinking_tokens` frames: a turn's events land in the
+  attempt's `stdout.log` as they happen and stay readable, and the backend reads back only
+  the closing `result` line.
 - What the agent and the evaluator of CVE-2026-98260 on android16-6.12-2025-09 added to the
   knowledge: four documents of the device (`android16-6.12-2025-09_r39`), a way of exploiting
   (`a-victim-parked-on-a-lock-dies-when-the-exploit-says.md`) and revisions of five documents

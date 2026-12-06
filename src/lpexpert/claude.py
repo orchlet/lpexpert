@@ -185,6 +185,11 @@ def knowing(settings: ClaudeSettings, *areas: str) -> ClaudeSettings:
     )
 
 
+# The filter the CLI's stream is poured through, so the attempt's stdout.log carries a turn's
+# events as they happen without the CLI's per-token thinking frames.
+STREAM_FILTER = Path(__file__).with_name("stream.py")
+
+
 class ClaudeBackend(AgentBackend):
     """Headless Claude Code CLI; the agent works with its built-in tools inside ``cwd``."""
 
@@ -290,7 +295,7 @@ class ClaudeBackend(AgentBackend):
         if not settings.transcripts:
             # Each session's transcript is about half a megabyte; keep them only on request.
             command.append("--no-session-persistence")
-        return [*command, *session]
+        return [sys.executable, "-I", str(STREAM_FILTER), *command, *session]
 
     async def run_turn(
         self, request: AgentRequest, emit: Emit, cancellation: CancellationToken
