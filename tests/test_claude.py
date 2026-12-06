@@ -86,7 +86,8 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         argv, prompt = self.calls()[-1]
         self.assertEqual(prompt, "Rate it")
         self.assertEqual(argv[:2], [self.executable, "-p"])
-        self.assertEqual(option(argv, "--output-format"), "json")
+        self.assertEqual(option(argv, "--output-format"), "stream-json")
+        self.assertIn("--verbose", argv)
         self.assertEqual(option(argv, "--permission-prompts"), "none")
         self.assertEqual(option(argv, "--permission-mode"), "dontAsk")
         self.assertEqual(option(argv, "--tools"), "Read,Grep,Glob,Bash")
@@ -96,6 +97,22 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(option(argv, "--session-id"), reply.session_id)
         self.assertEqual(uuid.UUID(reply.session_id).version, 4)
         self.assertEqual((reply.text, reply.exit_code), ('{"answer": 42}', 0))
+
+    async def test_the_closing_line_of_a_stream_is_the_answer(self):
+        self.answer(
+            "result.json",
+            "\n".join(
+                [
+                    json.dumps({"type": "system", "subtype": "init", "session_id": "s"}),
+                    json.dumps({"type": "assistant", "message": {"content": []}}),
+                    json.dumps({"type": "result", "subtype": "success", "result": "done"}),
+                ]
+            ),
+        )
+        reply = await ClaudeBackend(executable=self.executable).run_turn(
+            AgentRequest("Go", "task", 1), no_events, CancellationToken()
+        )
+        self.assertEqual((reply.text, reply.exit_code), ("done", 0))
 
     async def test_an_existing_session_is_resumed(self):
         self.answer("result.json", json.dumps({"type": "result", "result": "ok"}))

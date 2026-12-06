@@ -249,7 +249,10 @@ class ClaudeBackend(AgentBackend):
             # variadic --tools and --allowedTools lists below.
             *settings.extra_args,
             "--output-format",
-            "json",
+            "stream-json",
+            # The stream lands in the attempt's stdout.log as it happens, so a turn in
+            # flight can be watched; only the closing result line is read back.
+            "--verbose",
             "--permission-prompts",
             "none",
             "--permission-mode",
@@ -319,15 +322,18 @@ def session_of(launch: Path) -> str | None:
 
 
 def _final_result(stdout: str) -> dict[str, Any]:
-    """The CLI's closing result object, or an empty mapping when it printed none."""
-    try:
-        event: Any = json.loads(stdout)
-    except ValueError:
-        return {}
-    if not isinstance(event, dict):
-        return {}
-    result = cast(dict[str, Any], event)
-    return result if result.get("type") == "result" else {}
+    """The CLI's closing result event, the last line of its stream, or an empty mapping when
+    it printed none."""
+    for line in reversed(stdout.splitlines()):
+        try:
+            event: Any = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            result = cast(dict[str, Any], event)
+            if result.get("type") == "result":
+                return result
+    return {}
 
 
 def _decode(stdout: str, stderr: str, exit_code: int, session_id: str, emit: Emit) -> AgentReply:
