@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-06
+
+- What the agent and the evaluator of CVE-2026-98260 on android16-6.12-2025-09 added to the
+  knowledge: four documents of the device (`android16-6.12-2025-09_r39`), a way of exploiting
+  (`a-victim-parked-on-a-lock-dies-when-the-exploit-says.md`) and revisions of five documents
+  of the exploit knowledge. So for what the agent and the evaluator of CVE-2026-64560 on
+  android17 added on 2026-12-05, committed then without an entry here.
+
 ## 2026-12-05
 
 - The documents of the devices say what the emulator as it is costs, beside what the emulator
