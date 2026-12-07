@@ -26,6 +26,11 @@ from a phone; the speed is that of the emulator as it is, beside that of the one
   working directory is `/`; what it prints is kept, the first 64 KiB; the run ends when the
   program exits, and what it left running is killed then, or when the device stops it.
   One still going at 180 seconds is killed, with the exit status 137.
+- **A panic costs the output.** When the kernel panics during a run, the report has no line
+  of the program: its stdout comes back empty and the run is said not to have ended, whatever
+  was printed before. What a program prints is delivered only if the device survives until
+  the run is collected, so a wrong address in one write loses everything, the secrets
+  printed before it included.
 - **A run as the shell user**: uid 2000 in `u:r:shell:s0`, with the working directory
   `/data/local/tmp/lpx`, where the program itself is. On this userdebug image the shell user
   becomes root with `/system/xbin/su`, which is why such a run is for looking only.
@@ -78,6 +83,11 @@ as it is and on the one as it was, QEMU 11.1.4 unmodified.
 - **The numbers move.** The host is a virtual machine and others work on it: on the lab of
   the other branch the same loops cost up to twice as much. Measure before
   relying on a ratio, in the run that uses it.
+- **As the app, in a run**: 16384 one-page mappings (half of `/dev/zero`, half of nothing) by
+  one process took 1.9 to 2.0 s, and 0.7 s as root; 32768 UDP6 sockets on eight threads, 4096
+  each, 1.7 s as the app and 0.85 s as root; 276 POSIX timers made by one thread 46 to 84 ms,
+  deleted in 20 to 64 ms; 1280 routing headers of 192 bytes, 160 on each of eight threads,
+  13 to 85 ms.
 - **A stride of a pointer chase, the time of a cache miss, a branch** are those of the host's
   CPU as the emulator schedules them, not of a phone's: a side channel of timing says
   something else here, and an oracle built on a threshold has to find its threshold here.

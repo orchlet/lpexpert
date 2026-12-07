@@ -4,6 +4,13 @@ Newest first.
 
 ## 2026-12-07
 
+- What the agent and the evaluator of CVE-2026-98260 on android17-6.18-2026-09 (r13), the
+  first success on the general knowledge, left in it: two documents of the device (a
+  single-threaded process takes the context of another domain when the policy is
+  permissive; a qword that ends with the enforcing byte changes nothing else), what was
+  added to the park of a thread in `exec_mmap`, to the test bed's document and to four
+  documents of the exploit knowledge. Three documents of the device that told the chain of
+  this CVE, step by step and without one number the gate could catch, were kept out.
 - The knowledge is general again. The five exploit documents lose their section "This
   exploit as the example"; the device documents drop their run and round numbers, their
   dates of work and the roles of one exploit, and are told as what was measured and what
