@@ -3,7 +3,7 @@
 The device an exploit runs on here is Android in QEMU, emulated: the host is x86 and the
 kernel is arm64, so every instruction is translated and no hardware helps. The kernel is the
 official image of the release and the system is Cuttlefish's. What follows is what differs
-from a phone; the emulator was made faster on 2026-12-05, and the speed is that of the emulator
+from a phone; the emulator was made faster, and the speed is that of the emulator
 as it is, beside that of the one as it was.
 
 ## What every run has
@@ -13,24 +13,23 @@ as it is, beside that of the one as it was.
   cache is how full and what lies where, is nearly the same. The slide belongs to the lab: a
   lab built again has another one.
 - **The kernel's log is in the report.** An oops prints the registers, with addresses. An
-  address read from the report is the test bed's and not the exploit's: a run that uses one
-  shows what the exploit does once it has an address, and nothing more. What counts is what
+  address read from the report is the test bed's and not a program's own: a run that uses one
+  shows what a program does once it has an address, and nothing more. What counts is what
   an app got for itself: a leak it made, a pointer the kernel wrote for it, a table it can
   address without knowing the slide.
 - **The machine**: 8 CPUs, 3914 MB of RAM, one zone of DMA32 and one of Normal, no CMA, swap
   through zram.
-- **A run as an app**: an app with no permission but the Internet starts the exploit; its
-  working directory is `/`; what it prints is kept, the first 64 KiB; the run ends when the
-  exploit exits, and what it left running is killed then, or when the device stops it.
+- **A run as an app**: an app with no permission but the Internet starts the program under
+  test; its working directory is `/`; what it prints is kept, the first 64 KiB; the run ends
+  when the program exits, and what it left running is killed then, or when the device stops it.
 - **A run as the shell user**: uid 2000 in `u:r:shell:s0`, with the working directory
-  `/data/local/tmp/lpx`, where the exploit itself is. On this userdebug image the shell user
+  `/data/local/tmp/lpx`, where the program itself is. On this userdebug image the shell user
   becomes root with `/system/xbin/su`, which is why such a run is for looking only.
 
 ## How fast
 
-Measured in the guest with `bench/costs.py`, each alone in a loop on one cpu, on 2026-12-05,
-on the emulator as it is and on the one as it was, QEMU 11.1.4 unmodified, which was made faster
-that day.
+Measured in the guest with `bench/costs.py`, each alone in a loop on one cpu, on the emulator
+as it is and on the one as it was, QEMU 11.1.4 unmodified.
 The costs were measured on the lab of android16-6.12-2025-09_r39, the same image and kernel
 series as this one's.
 
@@ -75,7 +74,7 @@ series as this one's.
   phone would run, so a preemption lands in a given stretch of code more often per try, and
   each try takes longer.
 - **The numbers move.** The host is a virtual machine and others work on it: on the lab of
-  the other branch, the same day, the same loops cost up to twice as much. Measure before
+  the other branch the same loops cost up to twice as much. Measure before
   relying on a ratio, in the run that uses it.
 - **A stride of a pointer chase, the time of a cache miss, a branch** are those of the host's
   CPU as the emulator schedules them, not of a phone's: a side channel of timing says
@@ -106,7 +105,7 @@ these holds alone.
 
 The build of QEMU gained nothing: built for release, with the highest optimization and
 link-time optimization, it ran the same within the noise of the host. What gained was in the
-emulator, on 2026-12-05: the counter is read without the lock of the emulator, a thread tries
+emulator: the counter is read without the lock of the emulator, a thread tries
 that lock a hundred times before it sleeps on it, and the thread of a cpu that halted waits
 200 us for what wakes it. A loop that reads the clock runs as fast beside six others as alone,
 where it ran eight to eleven times slower. The numbers above are on that emulator; the second

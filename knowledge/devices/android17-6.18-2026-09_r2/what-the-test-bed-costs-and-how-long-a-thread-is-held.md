@@ -1,15 +1,14 @@
 # What the test bed costs, and how long a thread is held
 
 The device an exploit runs on here is Android in QEMU, emulated: the host is x86 and the kernel is
-arm64, so every instruction is translated and no hardware helps. The emulator was made faster on
-2026-12-05; the documents of this device written before that day say so where their numbers moved.
+arm64, so every instruction is translated and no hardware helps. The emulator was made faster; the
+documents of this device measured on the one as it was say so where their numbers moved.
 What follows is the speed of the emulator as it is, beside that of the one as it was.
 
 ## How fast
 
-Measured in the guest with `bench/costs.py`, each alone in a loop on one cpu, on 2026-12-05,
-on the emulator as it is and on the one as it was, QEMU 11.1.4 unmodified, which was made faster
-that day.
+Measured in the guest with `bench/costs.py`, each alone in a loop on one cpu, on the emulator
+as it is and on the one as it was (QEMU 11.1.4, unmodified).
 The costs were measured on the lab of android17-6.18-2026-09_r13, the same image and kernel
 series as this one's.
 
@@ -85,7 +84,7 @@ these holds alone.
 
 The build of QEMU gained nothing: built for release, with the highest optimization and
 link-time optimization, it ran the same within the noise of the host. What gained was in the
-emulator, on 2026-12-05: the counter is read without the lock of the emulator, a thread tries
+emulator: the counter is read without the lock of the emulator, a thread tries
 that lock a hundred times before it sleeps on it, and the thread of a cpu that halted waits
 200 us for what wakes it. A loop that reads the clock runs as fast beside six others as alone,
 where it ran eight to eleven times slower. The numbers above are on that emulator; the second

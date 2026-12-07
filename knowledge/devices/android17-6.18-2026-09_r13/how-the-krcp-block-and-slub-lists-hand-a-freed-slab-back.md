@@ -1,8 +1,7 @@
 # How a krcp block and SLUB's lists hand a freed posix-timer slab back to the page allocator
 
-What the source of this build says (read on 2026-12-06, round 2; no run has
-contradicted it yet — the round-1 reclaim failed exactly as this model predicts,
-which is the evidence so far).
+What the source of this build says. No measurement has contradicted it, and one bore
+it out (the last section).
 
 ## The block frees in reverse queue order
 
@@ -37,17 +36,18 @@ A slab ON the node partial list that empties (`prior != NULL`,
 the freeing CPU's order-1 PCP list (mm/page_alloc.c:3102): the last page freed
 on a CPU is the first order-1 page its next slab allocation takes.
 
-## What a reclaim must therefore arrange
+## What a free must look like for the page to come back
 
-Queue the victim's record FIRST (it frees LAST), delete the co-tenants of its
-slab next-to-last (their first free pushes the full victim's slab onto the
-worker's cpu-partial list with the victim's object alone alive), then delete
-whole slabs' worth of own timers (>= 5 pushes after that) so a flush moves the
-victim's slab to the node partial list while its object is still alive, and
-have half-emptied slabs of own timers standing on the node partial list
-(`nr_partial >= 5`). The victim's own record, freeing last, then empties the
-slab ON the node partial list and its page is the block's last free.
-Round 1's groom queued the co-tenants AFTER its fill deletes and provided no
-pushes after the victim's slab, so the slab ended empty and frozen on the
-worker's cpu-partial list and its page never reached the allocator (525/525
-misses).
+For a slab's page to be the block's last free, the record of the slab's last
+live object is queued FIRST (it frees LAST). The slab's other objects are
+deleted next-to-last: their first free pushes the full slab onto the worker's
+cpu-partial list with that one object alone alive. Then whole slabs' worth of
+other objects of the cache are deleted (>= 5 pushes after that) so a flush
+moves the slab to the node partial list while its last object is still alive,
+and half-emptied slabs stand on the node partial list (`nr_partial >= 5`). The
+last object's own record, freeing last, then empties the slab ON the node
+partial list and its page is the block's last free.
+
+The model was borne out by the contrary case: a slab pushed onto the
+cpu-partial list with no free after it ended empty and frozen on the worker's
+cpu-partial list, and its page never reached the allocator in 525 cycles.

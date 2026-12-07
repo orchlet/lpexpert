@@ -3,8 +3,7 @@
 The device an exploit runs on here is Android in QEMU, emulated: the host is x86 and the
 kernel is arm64, so every instruction is translated and no hardware helps. The kernel is the
 official image of the release and the system is Cuttlefish's. What follows is what differs
-from a phone; the emulator was made faster on 2026-12-05, and the speed is that of the emulator
-as it is, beside that of the one as it was.
+from a phone; the speed is that of the emulator as it is, beside that of the one as it was.
 
 ## What every run has
 
@@ -13,29 +12,28 @@ as it is, beside that of the one as it was.
   cache is how full and what lies where, is nearly the same. The slide belongs to the lab: a
   lab built again has another one.
 - **The kernel's log is in the report.** An oops prints the registers, with addresses. An
-  address read from the report is the test bed's and not the exploit's: a run that uses one
-  shows what the exploit does once it has an address, and nothing more. What counts is what
+  address read from the report is the test bed's and not an exploit's: a run that uses one
+  shows what an exploit does once it has an address, and nothing more. What counts is what
   an app got for itself: a leak it made, a pointer the kernel wrote for it, a table it can
   address without knowing the slide.
-- **A warning does not stop the kernel.** Run 6 reached a `WARN_ON_ONCE` and printed
-  `WARNING: CPU: 1 PID: 4980 at kernel/time/posix-cpu-timers.c:564 posix_cpu_timer_del+0x90/0x16c`
-  with its call trace; the device ran on, and the exploit did too for ten more seconds
-  (`panic_on_warn` is not set; `panic_on_oops` is 1). The line names the kernel:
+- **A warning does not stop the kernel.** A `WARN_ON_ONCE` printed its `WARNING: CPU: ... PID:
+  ... at <file>:<line> <function>+<offset>` line with its call trace; the device ran on, and
+  so did the program that raised it, for ten more seconds (`panic_on_warn` is not set;
+  `panic_on_oops` is 1). The line names the kernel:
   `6.18.32-android17-5-gecdaacc9a0ee-ab16831611-4k #1 PREEMPT`, machine `linux,dummy-virt`.
 - **The machine**: 8 CPUs, 3913 MB of RAM, one zone of DMA32 and one of Normal, no CMA.
-- **A run as an app**: an app with no permission but the Internet starts the exploit; its
+- **A run as an app**: an app with no permission but the Internet starts the program; its
   working directory is `/`; what it prints is kept, the first 64 KiB; the run ends when the
-  exploit exits, and what it left running is killed then, or when the device stops it.
-  One still going at 180 seconds is killed, with the exit status 137 (run 1).
+  program exits, and what it left running is killed then, or when the device stops it.
+  One still going at 180 seconds is killed, with the exit status 137.
 - **A run as the shell user**: uid 2000 in `u:r:shell:s0`, with the working directory
-  `/data/local/tmp/lpx`, where the exploit itself is. On this userdebug image the shell user
+  `/data/local/tmp/lpx`, where the program itself is. On this userdebug image the shell user
   becomes root with `/system/xbin/su`, which is why such a run is for looking only.
 
 ## How fast
 
-Measured in the guest with `bench/costs.py`, each alone in a loop on one cpu, on 2026-12-05,
-on the emulator as it is and on the one as it was, QEMU 11.1.4 unmodified, which was made faster
-that day.
+Measured in the guest with `bench/costs.py`, each alone in a loop on one cpu, on the emulator
+as it is and on the one as it was, QEMU 11.1.4 unmodified.
 
 | What | As it is | As it was |
 | --- | --- | --- |
@@ -78,7 +76,7 @@ that day.
   phone would run, so a preemption lands in a given stretch of code more often per try, and
   each try takes longer.
 - **The numbers move.** The host is a virtual machine and others work on it: on the lab of
-  the other branch, the same day, the same loops cost up to twice as much. Measure before
+  the other branch the same loops cost up to twice as much. Measure before
   relying on a ratio, in the run that uses it.
 - **A stride of a pointer chase, the time of a cache miss, a branch** are those of the host's
   CPU as the emulator schedules them, not of a phone's: a side channel of timing says
@@ -105,15 +103,15 @@ three quarters on the Android 16 one. A thread that must be delayed between two 
 something outside the guest, where interrupts are off and a spinlock is held, is delayed by
 these holds alone.
 
-## What made it faster
+## The emulator as it is and as it was
 
 The build of QEMU gained nothing: built for release, with the highest optimization and
-link-time optimization, it ran the same within the noise of the host. What gained was in the
-emulator, on 2026-12-05: the counter is read without the lock of the emulator, a thread tries
+link-time optimization, it ran the same within the noise of the host. What differs is in the
+emulator: the one as it is reads the counter without the lock of the emulator, a thread tries
 that lock a hundred times before it sleeps on it, and the thread of a cpu that halted waits
 200 us for what wakes it. A loop that reads the clock runs as fast beside six others as alone,
-where it ran eight to eleven times slower. The numbers above are on that emulator; the second
-column of each table says what the one before it cost.
+where the one as it was ran it eight to eleven times slower. The numbers above are for the
+emulator as it is; the second column of each table says what the one as it was cost.
 
 ## KASAN
 

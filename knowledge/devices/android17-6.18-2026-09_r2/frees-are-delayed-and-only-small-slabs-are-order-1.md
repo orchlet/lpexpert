@@ -12,15 +12,13 @@ itself run on rcu_reclaim_wq, an unbound workqueue (WQ_UNBOUND | WQ_MEM_RECLAIM)
 objects are freed on whatever cpu that worker runs on, not on the cpu that freed them.
 synchronize_rcu() (sys_membarrier GLOBAL) does not wait for any of this.
 
-Runs 11 and 12 reaped a helper about 0.5 s after its timers were deleted and then sprayed:
-the kernel log had `WARNING ... posix_cpu_timer_del+0xe0/0x160` (a timer was freed while
-still linked) and later `timerqueue_del+0x24/0x70 <- posix_cpu_timers_exit_group <-
-release_task <- kernel_wait4`: the freed timer's slot had been reused by a later timer and
-properly unlinked. Nothing was in the spray. A reclaim must delete in multiples of the
-batch size (or accept that the last partial batch is only started by later deletes), wait
-a jiffy, a grace period and a few ms more, and take pages on every cpu.
-Only caches created with a sheaf capacity use per-cpu sheaves; posix_timers_cache, made
-with kmem_cache_create(), takes the bulk path.
+Shown on the device: objects made half a second after a batch of deferred frees were
+none of them in the pages that the batch freed. An allocation that is to take a page
+freed this way must follow the frees in multiples of the batch size (or accept that the
+last partial batch is only started by later frees), wait a jiffy, a grace period and a
+few ms more, and take pages on every cpu.
+Only caches created with a sheaf capacity use per-cpu sheaves; a cache made with
+`kmem_cache_create()` and none, as the cache of the POSIX timers, takes the bulk path.
 
 ## Only caches with objects up to 256 bytes have order-1 slabs
 
@@ -30,11 +28,9 @@ kmalloc-256 is order 1 (32 objects per 8 KiB page), kmalloc-512 is order 2, kmal
 kmalloc-2k and kmalloc-4k are order 3. A freed order-1 slab can only be taken back by
 kmalloc-256 (also kmalloc-cg-256) or by a dedicated cache of that size.
 
-Run 14 sprayed 2048-byte sticky routing headers (kmalloc-2k) right after a grace period,
-1741 rounds: nothing captured. Run 16 sprayed 256-byte ones from all 8 cpus: no spray
-failure in 177 rounds, 28000 sockets held without problem (RLIMIT_NOFILE is 524288).
-A sticky routing header of 192 bytes gives a 64 + 192 = 256 byte object; one socket holds
-one, so 32 sockets per freed page.
+Objects of 256 bytes were allocated from all 8 cpus, 28000 sockets held without problem
+(RLIMIT_NOFILE is 524288). A sticky routing header of 192 bytes gives a 64 + 192 = 256 byte
+object; one socket holds one, so 32 sockets per freed page.
 
 A cpu keeps its freed pages on its own lists (one per order), newest first. The limit is not
 a few dozen pages: pcp->count (pages of all orders) is held against pcp->high (mm/page_alloc.c

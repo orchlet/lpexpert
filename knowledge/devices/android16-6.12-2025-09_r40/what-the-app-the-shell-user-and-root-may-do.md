@@ -1,6 +1,6 @@
 # What the app, the shell user and root may do on this device
 
-Measured on the lab on 2026-12-03 with one program that tried each thing and printed its
+Measured on the lab with one program that tried each thing and printed its
 error: 266 paths of `/dev` opened, sockets of every family, the calls that exploits lean on,
 and the files of `/proc` and `/sys` that an exploit reads. The app is `untrusted_app` with the
 Internet permission and no other, uid 10xxx, under the filter of seccomp; the shell user is
@@ -9,7 +9,7 @@ uid 2000 in `u:r:shell:s0`; root is adbd after `adb root`.
 ## The app
 
 - **The filter kills.** `io_uring_setup`, `add_key`, `keyctl`, `msgget` and `klogctl` end the
-  process with SIGSYS, and the status of the run is 159. The kernel has io_uring and the keys
+  process with SIGSYS, and its exit status is 159. The kernel has io_uring and the keys
   built in (`io_uring_disabled` is 0): the filter alone closes them, and it ignores
   capabilities, so root keeps it.
 - **Sockets.** INET and INET6 work: the app holds the Internet permission, without which the
@@ -20,7 +20,7 @@ uid 2000 in `u:r:shell:s0`; root is adbd after `adb root`.
   network namespace and a mount namespace), `fsetxattr` (EACCES), the seals of a memfd
   (EPERM), `madvise(MADV_COLLAPSE)` (EINVAL).
 - **Allowed:** `io_setup`, `ptrace`, `memfd_create` with `fallocate`, `sched_setaffinity`,
-  `setrlimit` up to the hard limits, `/proc/<child>/mem` of a child of the exploit, epoll,
+  `setrlimit` up to the hard limits, `/proc/<child>/mem` of a child process, epoll,
   inotify, timerfd, signalfd, eventfd, `pselect6`, `splice`, `vmsplice`, `socketpair`,
   `process_vm_readv`, and `mmap` of 64 GiB. The limits of the app are 32768 files and 15543
   processes; `/proc/self/attr/current` reads `u:r:untrusted_app:s0:c116,c256,c512,c768`, with

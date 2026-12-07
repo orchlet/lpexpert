@@ -237,6 +237,18 @@ again, and revises again. What an agent writes there is what runs showed about t
 and an evaluator also corrects what the work showed to be wrong; the steps from one bug to
 the secrets are the answer to its CVE and stay out.
 
+A document of the knowledge is about its subject and nothing else, and that holds of the
+two areas alike. It is written for an agent that works on another bug, on another run, and
+reads as true whoever measures it again. So it names no CVE, and nothing of the work that
+produced it: no run, round or session, no stage of an exploit, no count of attempts, no
+"the exploit", "the victim" or "the spray". A measurement says what was measured, as what and
+with what, and what it came to, in a way another agent can repeat: "a thread that execs parks
+for 100 to 420 ms while three passes of `mprotect` over 16384 VMAs hold the write lock", not
+"runs 7 to 27 held the lock 197-424 ms". What one bug's exploit did step by step, how its
+primitives were chained, and what came of trying, belongs to that CVE's notes, which go with
+its materials and are read by the agents of that CVE alone. When a way of exploiting is
+general, it is a document of `knowledge/exploit/`, told so far as the idea goes.
+
 The agent that writes works from an attacker's position. The exploit runs as an ordinary app,
 `untrusted_app`, with no permission but the Internet and nothing else, and everything has to come
 from there:

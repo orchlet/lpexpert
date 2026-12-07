@@ -4,8 +4,7 @@ Kernel `6.12.38-android16-5-gefff946a1b66-ab16966449-4k`, built with clang 19.0.
 2026-11-18, in the Android 16 image `BP4A.251205.006` of Cuttlefish (`cutf_cvm`, a
 userdebug build, SELinux enforcing, verified boot state orange with vbmeta unlocked). The
 offsets and the sizes are in the work directory, with the configuration and the symbol table;
-what follows is what those do not say, read from the configuration and measured on the device
-on 2026-12-03.
+what follows is what those do not say, read from the configuration and measured on the device.
 
 ## What is built in, and what it means for an exploit
 
@@ -34,7 +33,7 @@ on 2026-12-03.
   phone without MTE runs. On a phone with MTE the same access is a report at once: an
   exploit that leans on an out-of-bounds access works here and may be caught there.
 - **KFENCE** samples one page every 500 ms among 63 objects: a freed object of its own may be
-  caught long after, with a report of the allocation and not of the exploit.
+  caught long after, with a report of the allocation and not of what became of it.
 - **No helper from the kernel.** `STATIC_USERMODEHELPER` with an empty path: nothing is ever
   run by the kernel on behalf of the filesystem, and `/proc/sys/kernel/modprobe` is empty.
 - **SELinux can be turned off by a write.** `SECURITY_SELINUX_DEVELOP`: a process in a domain

@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-07
 
+- The knowledge is general again. The five exploit documents lose their section "This
+  exploit as the example"; the device documents drop their run and round numbers, their
+  dates of work and the roles of one exploit, and are told as what was measured and what
+  it came to. The prompts say where the line is, and `revise` and `publish` refuse a
+  document that names a CVE or a run or a round by its number.
 - What the agent of CVE-2026-98260 on android17-6.18-2026-09 (r13) added to the knowledge in
   two rounds under glm-5.3: two documents of the device (how to park a thread in
   `exec_mmap` with a helper, and how a `kfree_rcu` block and SLUB's lists hand a freed

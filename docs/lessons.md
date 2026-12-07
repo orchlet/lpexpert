@@ -290,3 +290,10 @@
 - A copy of a build is not the build. A copy of the directory QEMU was built in failed on
   `efi-virtio.rom`, which lies in `qemu-bundle` beside the binary, and a cold boot failed
   without `qemu-img`. Copy a build whole, or link beside the copy what it looks up.
+- "What a run showed about the device, with the run that showed it" was read as it sounds:
+  the agents kept the run numbers, and with them the steps of their own exploit, in the
+  device documents; in the exploit documents a section "This exploit as the example" told
+  how one bug was taken to the secrets. The knowledge then held the answers of the CVEs that
+  were to be run again. A rule for what goes into shared text has to say where the line is
+  with an example of each side, and the few parts that need no judgement are checked where
+  the text is written.
