@@ -130,6 +130,18 @@ cannot: `/sys/fs/selinux/enforce`, `slabinfo`, `modules` with every address zero
 tracing is off. In `/dev` it has what the app lacks: `/dev/uhid`, `/dev/uinput`, the event
 devices, the files of the cpuset and blkio cgroups, `/dev/block/by-name`, `/dev/bus/usb`. It
 has no more ashmem, tun, fuse, userfaultfd or udmabuf than the app.
+**Correction of 2026-12-06:** the shell user cannot turn tracing on. Writing
+`/sys/kernel/tracing/tracing_on` (and `current_tracer`, `set_ftrace_filter`) answers
+`Permission denied`, and `perf_event_open` on a tracepoint answers EACCES for the shell
+user as for an app. With `klogctl`, `/dev/kmsg` and `slabinfo` also refused by this build
+(`slabinfo` was open on 2026-12-03 and Permission denied on 2026-12-06), no kernel-side
+view of a run - log, trace, slab counters - is left to the shell user; only the files of
+`/proc` about its own children are.
+The same holds of the slab's own files: `/sys/kernel/slab/<name>` (the symlink and the
+`object_size`/`objs_per_slab`/`order` files under it) answers `Permission denied` for the
+shell user, so whether two named caches are merged cannot be read from the device either.
+`/proc/zoneinfo` is open to the shell user but prints no per-cpu pageset blocks on this
+kernel, so the page lists of the allocators cannot be counted from it.
 
 **A run as the shell user proves nothing on this image.** It is a userdebug build:
 `/system/xbin/su` is setuid root and the domain `shell` may run it, so the shell user is root
@@ -144,6 +156,18 @@ Root hands a program to the shell user with `su shell` and `runcon u:r:shell:s0`
 `/system/bin/sh` is an entrypoint, and from a script that it runs a binary under
 `/data/local/tmp` executes.
 
+## Numbers of the image, measured on 2026-12-06
+
+- The tracepoint id of `kmem/kmem_cache_alloc` is **314**, read as the shell user from
+  `/sys/kernel/tracing/events/kmem/kmem_cache_alloc/id` in run 1 of the round of 2026-12-06.
+  The ids are handed out in registration order at boot and are the same at every boot of
+  this kernel, so an app, which cannot read tracefs, may carry the number.
+- `perf_event_paranoid` is -1 whichever identity asks (one global sysctl), and
+  `RLIMIT_SIGPENDING` is 15803 for the shell user.
+- A victim thread that is to exec must not be killed by its own leader's exit: `_exit()` is
+  `exit_group` and takes the whole thread group with it. The leader that is to become a
+  zombie for `de_thread()` leaves with the raw `SYS_exit` (thread exit) instead.
+
 ## Root
 
 Root is adbd after `adb root`, in the domain `su` with every capability; it is what the
@@ -153,3 +177,18 @@ orchestrator collects with, and an exploit has no use for it here. `kptr_restric
 `unprivileged_userfaultfd` 0 (under `/proc/sys/vm/`). Of the 273 paths, 159 open for root:
 the serial ports `hvc` above `hvc20` answer ENODEV and the sockets under `/dev/socket` ENXIO
 to an `open`.
+
+## Slab page recycling, measured on 2026-12-06
+
+- A completed `kfree_rcu` block of 1000 POSIX timers freed its slab pages 36 ms after the
+  last delete (`SUnreclaim` fell 320 KB in one step); a block of ~500 freed about 100 ms
+  after its deletes, because the leftover bulk node of the previous block fills first. A
+  block of at least ~509 records frees through the 1-jiffy monitor path, not the 5 s drain.
+- 500 new timers created right after that free cost **no** new slab memory: allocations are
+  served from the pages just freed and from retained partial slabs. A heap spray that is
+  to take a freed slab page must therefore be **net-new** — objects never freed (fresh
+  sockets each round, options installed once), because freeing and re-allocating objects
+  of the same cache refills the partial lists and shields the very page the spray hunts.
+  A spray that re-used its sockets over ~150 cycles never once took the freed page.
+- Some boots of the runner hand the exploit a cpuset of a single cpu (`get_nprocs` 1,
+  affinity {0}); other boots show 8. A spray sized per cpu follows the affinity mask.
