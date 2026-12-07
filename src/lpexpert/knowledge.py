@@ -26,6 +26,17 @@ DEVICES = Path("devices")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]*\.md")
 NEW = "new"
 PROTOCOL = "2025-06-18"
+# What a document of the knowledge never says, because it is read by the agents of other
+# CVEs and of other runs: a CVE, and a run or a round by its number. The rest of what stays
+# out (an exploit's roles, its stages, a chain) takes judgement and is in the prompts.
+# `runs 2.1 s` and `runs 50 %` are measurements, not the work's numbers. `runs 3 threads` is
+# caught too: the refusal quotes the line, and "has 3 threads" says it as well.
+WORK = re.compile(
+    r"CVE-\d{4}-\d+"
+    r"|\b[Rr]uns? \d+(?![.\d]|\s*(?:%|percent|us\b|ms\b|ns\b|s\b))(?: (?:to|and|through) \d+)?"
+    r"|\b[Rr]ounds? \d+\b"
+    r"|\bthe \d+(?:st|nd|rd|th) run\b"
+)
 
 
 class Refused(Exception):
@@ -53,6 +64,21 @@ class Hunk:
 
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def _general(path: str, text: str) -> None:
+    """Refuse a document that speaks of a CVE or of a run or a round by its number: the
+    knowledge is read by the agents of other CVEs, and what one of them did is not its
+    subject. Says what was found, and how to say it instead."""
+    for number, line in enumerate(text.splitlines(), start=1):
+        found = WORK.search(line)
+        if found is not None:
+            raise Refused(
+                f'`{path}` line {number} says "{found[0]}": a document of the knowledge'
+                " names no CVE and no run or round by its number. Say what was measured, as"
+                " what, with what, and what it came to, and leave out the work that showed"
+                " it; what belongs to one CVE alone stays in the notes of that CVE."
+            )
 
 
 def described(document: Path) -> str:
@@ -241,6 +267,7 @@ class Knowledge:
             revised = applied(text, hunks)
             if not revised.strip():
                 raise Refused("the diff would leave the document empty")
+            _general(path, revised)
             self._write(place, revised)
             return Document(path, _digest(revised.encode()), revised)
 
@@ -257,7 +284,9 @@ class Knowledge:
             while target.exists():
                 taken += 1
                 target = home / f"{document.stem}-{taken}.md"
-            self._write(target, document.read_text())
+            text = document.read_text()
+            _general(document.name, text)
+            self._write(target, text)
             index = home / INDEX
             numbered = [
                 int(line.split(".", 1)[0])

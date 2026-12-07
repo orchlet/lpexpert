@@ -166,6 +166,72 @@ class KnowledgeTests(WithKnowledge):
             self.knowledge.revise(before.hash, whole, *MAY)
         self.assertEqual((self.root / MINE).read_text(), SHOWN)
 
+    def test_a_document_that_names_a_cve_or_a_run_by_its_number_is_refused(self):
+        path = "devices/d1_r2/timings.md"
+        for said, named in (
+            ("Run 7 parked for 98 ms.", "Run 7"),
+            ("Shown by run 1 of the app, the first one.", "run 1"),
+            ("The lock was held 197 to 424 ms (runs 7 to 27).", "runs 7 to 27"),
+            ("Round 2 of the work showed it.", "Round 2"),
+            ("The fix of CVE-2026-12345 leaves it open.", "CVE-2026-12345"),
+        ):
+            with self.subTest(said=said), self.assertRaises(Refused) as caught:
+                self.knowledge.revise(NEW, a_diff(path, "+# Timings", "+", f"+{said}"), *MAY)
+            self.assertIn(f'line 3 says "{named}"', str(caught.exception))
+            self.assertIn("names no CVE and no run or round by its number", str(caught.exception))
+            self.assertFalse((self.root / path).exists())
+
+    def test_a_measurement_is_not_taken_for_a_number_of_the_work(self):
+        path = "devices/d1_r2/timings.md"
+        made = self.knowledge.revise(
+            NEW,
+            a_diff(
+                path,
+                "+# Timings",
+                "+",
+                "+A warning starts a service, which runs 2.1 s.",
+                "+One thread runs 50 % of the time.",
+            ),
+            *MAY,
+        )
+        self.assertIn("runs 2.1 s", made.text)
+        self.assertIn("runs 50 %", made.text)
+        with self.assertRaisesRegex(Refused, 'line 4 says "the 3rd run"'):
+            self.knowledge.revise(
+                made.hash,
+                a_diff(
+                    path,
+                    " # Timings",
+                    " ",
+                    " A warning starts a service, which runs 2.1 s.",
+                    "-One thread runs 50 % of the time.",
+                    "+One thread runs 50 % of the time, as in the 3rd run of the work.",
+                ),
+                *MAY,
+            )
+
+    def test_what_is_true_whatever_ran_stays_admissible(self):
+        made = self.knowledge.revise(
+            NEW,
+            a_diff(
+                "devices/d1_r2/timings.md",
+                "+# Timings",
+                "+",
+                "+A thread that execs parks for 100 to 420 ms while three passes of mprotect",
+                "+hold the write lock. A run costs seconds, and a round of the race is won in",
+                "+one attempt in two. Every run starts from the same snapshot.",
+            ),
+            *MAY,
+        )
+        self.assertIn("parks for 100 to 420 ms", made.text)
+        idea = self.root.parent / "parking.md"
+        idea.write_text(
+            "# Parking\n\nA thread parks until the lock is let go.\n\nRun 12 got there.\n"
+        )
+        with self.assertRaisesRegex(Refused, 'line 5 says "Run 12"'):
+            self.knowledge.publish(idea)
+        self.assertEqual((self.root / EXPLOIT / "index.md").read_text(), INDEX)
+
     def test_what_an_agent_is_told_of_the_knowledge_names_this_device_and_the_others(self):
         said = self.knowledge.tell("d1_r2")
         self.assertIn("`knowledge/devices/d1_r2/` holds what running code showed", said)

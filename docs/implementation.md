@@ -389,6 +389,20 @@ image on the kernel of a GKI release, in QEMU.
   `exploit/`, under the next free name of the stem when the name is taken, and with a line
   appended to the index, numbered as the list continues, made of the document's title and of
   its first paragraph. The ideas of an exploit that did not succeed are not the knowledge's.
+  An idea is told without an example of one exploit: the five documents that had a section
+  "This exploit as the example" lost it on 2026-12-07, for the section said how one bug was
+  taken to the secrets, which is the answer to that CVE.
+
+  **General, or not written.** A document of the knowledge is about its subject alone
+  (`docs/arch.md`). Two rules are checked where every write passes, in `revise` and in
+  `publish` (`knowledge._general`): a document names no CVE, and no run or round by its
+  number. The rest — an exploit's roles, its stages, the chain of its steps — takes judgement,
+  so it is in the prompts, which say what a measurement sounds like ("a thread that execs
+  parks for 100 to 420 ms while three passes of `mprotect` hold the write lock") and what it
+  does not ("runs 7 to 27 held the lock"). The check found why it is needed on its first day:
+  the pattern was written for `run 7` and let `Run 7`, the form every document had, through.
+  Write the pattern against what is really written, and test the form at the start of a
+  sentence.
 
   **Revisions, with compare-and-swap.** Everything else is written through two tools of
   lpexpert's that every agent of a CVE has, `read` and `revise`, of the MCP server
