@@ -1,7 +1,7 @@
 # Frees are lazy on android16-6.12-2025-09_r39, and a grace period ends for everyone
 
 Measured as root, and read in the tree. What a measurement showed is marked so; the
-rest is read in the source and is to be checked against a run.
+rest is read in the source and is to be checked against a measurement.
 
 ## A deferred free waits for a flush
 
@@ -66,13 +66,13 @@ tens of seconds after the warning. Work begun in that time meets their frees.
 
 ## The first seconds after the snapshot
 
-`/proc/vmstat`'s `pgfree` grew by 35510 pages in a second at the start of a run (measured
+`/proc/vmstat`'s `pgfree` grew by 35510 pages in a second in the first seconds after the app starts (measured
 from 55 to 155 ms after it began); the system was quiet by the seventh second. A fresh
 process there finds every cpu busy: eight `sched_setaffinity` in turn took 27 s of wall.
 
 ## A page freed on a cpu goes to that cpu's own list
 
-Read in `mm/page_alloc.c`, not shown by a run of itself: `free_unref_page()` puts a page of an
+Read in `mm/page_alloc.c`, not shown by a measurement of itself: `free_unref_page()` puts a page of an
 order up to `PAGE_ALLOC_COSTLY_ORDER` on the per-cpu list of the cpu that frees it, and
 `rmqueue_pcplist()` hands out the first of that list to the next allocation of that order on
 that cpu; a list over its high watermark is given to the buddy in bulk. So a page freed by

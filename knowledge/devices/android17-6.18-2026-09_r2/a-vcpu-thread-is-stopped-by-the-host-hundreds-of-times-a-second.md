@@ -17,7 +17,7 @@ second. The loop is no longer slower on seven cpus than on one; the counter stil
 vCPU thread is stopped, and the time of a loop is still set by the stops. A second on one vCPU is
 still counted in hundreds of stops, the most of them under 50 us.
 
-As the app, at the start of a run: the same loop of 2,000,000 turns on 1, 2, 4 and 7 cpus at once. The
+As the app, right after its start: the same loop of 2,000,000 turns on 1, 2, 4 and 7 cpus at once. The
 virtual counter was read every 64 turns; a gap is a jump of the counter from one block to the next.
 
 | cpus busy | the loop | gaps over 50 us | over 100 us | over 1 ms | over 5 ms | the longest |
@@ -42,6 +42,6 @@ What it showed:
   more than 1 ms (2136); the slow ones add up to 12.6 s of the 174 s.
 - A `usleep` of 6 ms that every such thread made after its loop took 26 to 29 ms.
 
-Read from the source, not from a run: inside `posix_timer_delete` (kernel/time/posix-timers.c) the
+Read from the source, not from a measurement: inside `posix_timer_delete` (kernel/time/posix-timers.c) the
 caller is between the two reads of the delete with the lock of the timer held and interrupts off. So
 nothing in the guest can stop a thread there; a stop at that point comes from the host alone.

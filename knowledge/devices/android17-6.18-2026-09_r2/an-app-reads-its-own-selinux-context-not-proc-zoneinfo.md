@@ -5,8 +5,8 @@ Two calls of an untrusted app (uid 10124, untrusted_app_34), as the app.
 ## /proc/self/attr/current: readable, no audit record
 
 `open("/proc/self/attr/current")` and `pread()` on it succeed and give
-`u:r:untrusted_app_34:s0:c124,c256,c512,c768`. The read was repeated 156 times in one run, and the
-kernel log of the whole run held no audit record from it. An `open` that the policy refuses instead
+`u:r:untrusted_app_34:s0:c124,c256,c512,c768`. The read was repeated 156 times, and the
+kernel log held no audit record from it. An `open` that the policy refuses instead
 costs two audit records (about 970 bytes) per open.
 
 What it is good for: with no policy loaded, `security_sid_to_context_core()`

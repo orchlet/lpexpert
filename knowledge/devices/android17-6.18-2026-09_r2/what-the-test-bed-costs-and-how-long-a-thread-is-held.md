@@ -54,7 +54,7 @@ series as this one's.
   each try takes longer.
 - **The numbers move.** The host is a virtual machine and others work on it: on the lab of
   the other branch, the same day, the same loops cost up to twice as much. Measure before
-  relying on a ratio, in the run that uses it.
+  relying on a ratio, in the program that uses it.
 - **A stride of a pointer chase, the time of a cache miss, a branch** are those of the host's
   CPU as the emulator schedules them, not of a phone's: a side channel of timing says
   something else here, and an oracle built on a threshold has to find its threshold here.

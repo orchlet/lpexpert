@@ -39,8 +39,8 @@ another thread works on the same cpu, since the exec'ing process then has about 
   3 ms more, 21.0 to 22.6 ms a cycle, 8.6 execs a pass. The leader shares the cpu with the image
   that replaces it until the exec kills it.
 - **Other work on the same cpus.** With 1016 timers deleted by other threads in a pass of about
-  100 ms: 17.2 to 18.8 ms a cycle, 5.5 execs a pass and 8.3 a second over the run; with 2040
+  100 ms: 17.2 to 18.8 ms a cycle, 5.5 execs a pass and 8.3 a second over the time measured; with 2040
   deleted in a pass of 190 ms: 9.2 a pass and 7.3 a second. With a nice-0 thread that sleeps and
   spins on the cpu of every other thread, which makes a pass of 1016 deletes last 376 ms: 12.9
-  execs a pass; a cycle costs 21.2 to 22.4 ms there (every thread of the run was 15 to 70 % slower
-  per call than without); 7.6 execs a second over the run.
+  execs a pass; a cycle costs 21.2 to 22.4 ms there (every thread was 15 to 70 % slower
+  per call than without); 7.6 execs a second over the time measured.

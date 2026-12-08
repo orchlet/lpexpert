@@ -11,5 +11,5 @@ runs. `memfd_create` with `MFD_EXEC` and without a flag both work, and the image
 or through a shared mapping (one of the two is enough). `fcntl(F_SETFL)` cannot take write access from
 a descriptor.
 
-The stderr of a grandchild is not in the report of the run: a failure of a process two levels down is
+The stderr of a grandchild is not in the report: a failure of a process two levels down is
 to be sent back through a pipe.

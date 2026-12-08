@@ -34,7 +34,7 @@ have 256-byte objects, 32 to a slab of 2 pages.
 
 ## Costs, which move from one boot to the next
 
-Measured as root. A run starts from the snapshot at about 355 s of the kernel's clock.
+Measured as root. The program starts on the snapshot at about 355 s of the kernel's clock.
 
 - `socket(AF_INET6, SOCK_DGRAM)`: 98 us on one boot, 199 us on another (31000 sockets: 3.0 s and
   6.2 s); 87 us on a third (31500 sockets: 2.7 s) and 390 us on a fourth (31500: 12.3 s), with
@@ -46,7 +46,7 @@ Measured as root. A run starts from the snapshot at about 355 s of the kernel's 
   16384 mappings while another thread ran a `mprotect()` over them: 0.05 to 4 s. One
   `mprotect()` over the 16384 mappings: 136 ms to 2.8 s.
 - With a thread to itself on a cpu: a timer created and deleted 26 to 36 us on cpus 1 to 7
-  (172 us on cpu 0 for the first 24 calls of a run), 800 of them 22 ms and 1010 deletes
+  (172 us on cpu 0 for its first 24 calls), 800 of them 22 ms and 1010 deletes
   38 ms; 31200 sockets by eight threads, one a cpu, 2.65 s (85 us each: no faster than five
   threads on one cpu); 4096 options by eight threads 468 ms; 800 timers made in 28 ms and
   1010 deleted in 30 ms once the device is quiet.
@@ -56,12 +56,12 @@ Measured as root. A run starts from the snapshot at about 355 s of the kernel's 
 - Nothing is known of the speeds of the cpus against each other: the first 24 calls of a timer
   made and deleted cost 172 to 252 us against 20 to 36 us for the next 168, all on one and
   the same cpu.
-- **The first seconds of a run are slow, in wall time.** `sched_setaffinity` to each cpu in
+- **The first seconds after the app starts are slow, in wall time.** `sched_setaffinity` to each cpu in
   turn with 24 timer pairs on each (192 calls, 5 ms of cpu time) took 27 s;
   `/proc/vmstat` counted 35510 pages freed a second in the first 100 ms. By the seventh second
   a timer cost 27 us and a fork 218 ms. The test bed's own document ("What the test bed gives
   away, and how fast it runs", under the r40 release) tells the rest: a second on a virtual cpu
-  sees hundreds of stops, and a wake of another cpu costs 334 us. At the start of a run the
+  sees hundreds of stops, and a wake of another cpu costs 334 us. At the start of the app the
   probe printed two consecutive lines 50 s apart.
 - `setpriority(-20)` is granted to root.
 
@@ -110,7 +110,7 @@ PERF_SAMPLE_RAW`, `sample_period` 1, a ring of 8 pages mapped, `PERF_EVENT_IOC_E
 with the event enabled at its opening, and with an event for every task on one cpu (`pid` -1).
 The system's own tool records on the same tracepoint: `simpleperf record -e
 kmem:kmem_cache_alloc -- /system/bin/toybox --version` took 1426 samples, all in
-`__traceiter_kmem_cache_alloc` (and took 19 s of the run). The trace of tracefs under a
+`__traceiter_kmem_cache_alloc` (and took 19 s). The trace of tracefs under a
 filter on the caller's pid, around its `capset()`, showed one line of the allocator whose
 `bytes_req` was not 184.
 

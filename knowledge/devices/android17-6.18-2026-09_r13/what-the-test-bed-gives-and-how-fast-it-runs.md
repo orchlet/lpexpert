@@ -82,7 +82,7 @@ as it is and on the one as it was, QEMU 11.1.4 unmodified.
   each try takes longer.
 - **The numbers move.** The host is a virtual machine and others work on it: on the lab of
   the other branch the same loops cost up to twice as much. Measure before
-  relying on a ratio, in the run that uses it.
+  relying on a ratio, in the program that uses it.
 - **As the app, in a run**: 16384 one-page mappings (half of `/dev/zero`, half of nothing) by
   one process took 1.9 to 2.0 s, and 0.7 s as root; 32768 UDP6 sockets on eight threads, 4096
   each, 1.7 s as the app and 0.85 s as root; 276 POSIX timers made by one thread 46 to 84 ms,

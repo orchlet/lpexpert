@@ -12,6 +12,10 @@ Newest first.
   six documents of the exploit knowledge. The document that was the recipe of the bug in the
   directory of the device and three that told the experiments of one exploit's loop were
   kept out; eleven that said the same thing as another are one document each.
+- The knowledge speaks of no run of the work any more. A sweep with a wider net than the
+  check found what the cleaning of 2026-12-07 left in eighteen documents: a count of runs, a
+  total over a run, the steps of one exploit's round, times in seconds of a run. They say
+  now what was measured and when.
 
 ## 2026-12-07
 

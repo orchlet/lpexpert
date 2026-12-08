@@ -10,7 +10,7 @@ and its first two bytes are `enforcing` and `initialized`.
   for the open. A program of the app printed every periodic line to the end of its run and
   ended with exit status 0.
 - With `enforcing` and `initialized` cleared together the policy is unloaded: the framework and
-  the output of the run are lost 10 to 40 s after the write
+  the output of the program are lost 10 to 40 s after the write
   (an-unloaded-selinux-policy-takes-the-framework-and-the-run-down.md).
 - The log after a write that changes nothing but `enforcing`: nothing of the write itself, then
   what init starts after a warning if there was one (`dmesgd`, which init starts 0.2 s after a

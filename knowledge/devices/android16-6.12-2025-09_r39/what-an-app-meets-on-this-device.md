@@ -112,7 +112,7 @@ The first `WARNING` of a boot comes with `dmesgd`: started 116 to 150 ms after
 it, it ran 1.4 to 2.1 s; the pages of the device are churned for tens of
 seconds after it, as under r40.
 
-## The first seconds of a run
+## The first seconds after the app starts
 
 The first half minute after the snapshot is busy, and not alike from one boot to
 the next. Once the device is permissive the app reads `/proc/vmstat`: a thread

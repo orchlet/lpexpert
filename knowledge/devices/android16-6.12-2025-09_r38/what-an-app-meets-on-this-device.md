@@ -50,7 +50,7 @@ that `files` lies one file of the harness, mode 600 of root.
 a run as the app it is owned by the app's uid and gid 0, in a run as the shell user by uid 0
 and gid 0.
 
-## The first seconds of a run are slow, and not alike from one boot to the next
+## The first seconds after the app starts are slow, and not alike from one boot to the next
 
 A run as the app begins at about 355 s of the kernel's clock; a run as the shell user at
 342 to 344 s.
@@ -60,38 +60,38 @@ A run as the app begins at about 355 s of the kernel's clock; a run as the shell
   seconds in background`, ended at 450.8 s of the kernel's clock on one boot, and `... took
   81.244003 seconds ...`, at 420.86 s on another: about 95 s and about 65 s into a run as
   the app.
-- **A bug report is taken on every boot, and a run begins inside it.** The kernel's log
+- **A bug report is taken on every boot, and the app starts inside it.** The kernel's log
   names `dumpstate` (pid 3989) and `bugreportd` (pid 5093, `bugreport_procd`) with `top`,
   `lsof`, `logcat` and `df`, and `init: Service 'bugreportd' (pid 3989) exited with status 0
   oneshot service took 311.763000 seconds in background`. `bugreport_procd` takes 320 to
-  500 % of a cpu until about 84 to 90 s of a run, `lsof` 490 % around 46 to 68 s, and from
+  500 % of a cpu until about 84 to 90 s after the app starts, `lsof` 490 % around 46 to 68 s, and from
   about 98 s to 135 s `binder:3989_2`, `logcat` and `logd` take 125 to 370 % of a cpu.
   With it `surfaceflinger` took up to 1556 % of a cpu, `system_server` 585 %, `systemui`
-  up to 827 %: all the cpus together were 91 to 100 % busy for the first 40 s of the run,
+  up to 827 %: all the cpus together were 91 to 100 % busy for its first 40 s,
   52 to 76 % at 46 to 80 s, 19 to 37 % from 86 s and about 5 to 7 % at 141 s. The device
-  lies still only from about 130 s of a run as the app. A run is stopped at 180 s: a run as
-  root whose last line comes at 177.6 s is killed at 180 s while it ends (exit status 137);
+  lies still only from about 130 s after the app starts. The program is stopped at 180 s: one
+  whose last line comes at 177.6 s is killed at 180 s while it ends (exit status 137);
   one whose last line came at 145 to 152 s ended with 0.
 - **Root reads the share of all the cpus that was busy from the first line of
   `/proc/stat`**: the time the cpus spent in each state, read twice a second apart. The app
   cannot: `/proc/stat` and `/proc/loadavg` are refused to it.
 - **A `gettid` in a loop on one cpu does not say that the system is idle.** At 39 and 40 s
-  of a run it cost 4.6 and 5.2 us (4.0 idle) and an option 18 us, while the service still
+  after the app starts it cost 4.6 and 5.2 us (4.0 idle) and an option 18 us, while the service still
   ran. In its first 32 s a `gettid` of the app cost 8 to 14 us (223 us in one sample) and
   an option 15 to 143 us, measured in a loop on one cpu; in the first 10 s it cost 14 to
   31 us, and 387 us once at 55 s. In the last 45 s of the wait for quiet a `gettid` cost
   5 to 14 us. The lines of a probe that prints in a loop came 15 ms apart in a slow minute.
-- The kernel's log near the end of the first three minutes of a run: `apexd` (pid 6835)
+- The kernel's log near the end of the first three minutes after the app starts: `apexd` (pid 6835)
   "88 packages restored", `init: Service 'apexd' (pid 6835) exited with status 0 oneshot
   service took 6.955000 seconds in background`, `init: Sending SIGKILL to service 'idmap2d'`,
-  `init: starting service 'virtualizationservice'`, at 170 to 178 s of the run;
+  `init: starting service 'virtualizationservice'`, at 170 to 178 s after the app starts;
   `logd: Skipping entries from slow reader`; `crash_dump64` for a process of the bluetooth
   service (uid 1002, `sig=6`).
 
 Costs in that minute, as the app:
 
 - 16384 `mmap(MAP_FIXED)` of a page by one thread took 3.7 to 6.2 s on one boot and 12.7
-  to 15.8 s on another; 4096 of them 1.05 s at the start of a run.
+  to 15.8 s on another; 4096 of them 1.05 s in the first seconds after the app starts.
 - 384 options of 184 bytes by each of eight threads, one a cpu: 70 ms, 1.4 s and 4.7 s; 192
   options by each of them 36 ms, 230 ms and 2.0 s. In such a minute one option in three or
   two came more than 200 us after the one before it.
@@ -123,7 +123,7 @@ given.
   device is quiet. Before that one or two cpus at a time show 10 to 316 us at a tick
   (125.5 us at 31 s, 145.0 us at 36 s, 136.1 us at 61 s, 316.0 and 302.0 at 36 s, 217.2 at
   61 s) while the others show 4 to 15: a cpu that is idle when asked is not left idle for
-  the 10 ms of the measure. In 66 ticks from 75 s to 141 s of a run, 33 % had fewer than
+  the 10 ms of the measure. In 66 ticks from 75 s to 141 s after the app starts, 33 % had fewer than
   five of the eight cpus under 9 us, and 2 had none; the rest had five to eight. At most
   ticks one to three cpus cost 10 to 120 us and the others 4 to 8 us. At one tick all
   eight cost 9.6 to 17.0 us, at another 9.8 to 52.0 us: the bursts last longer than the
@@ -136,11 +136,11 @@ given.
   served at about a quarter to a third of the speed of one: a cost measured with all the
   threads of a process running at once is not the cost on a cpu.
 - **A thread alone on its cpu sees 3.8 to 8.5 us while its seven brothers loop**, mostly 4
-  to 5 us; at 32.5 s of a run, the cpus 97 % busy, 110 to 129 us on all eight. The main
-  thread alone saw 4.1 to 21.9 us from 121 s of a run on, and 41 to 488 us in the first
+  to 5 us; at 32.5 s after the app starts, the cpus 97 % busy, 110 to 129 us on all eight. The main
+  thread alone saw 4.1 to 21.9 us from 121 s after the app starts on, and 41 to 488 us in the first
   100 s (487.6 us at 30.7 s: 2000 calls in 975 ms).
 - **On at least one of the eight cpus a `gettid` never cost under 16 us in the 30 s from
-  139.8 s to 170.6 s of one run**: 16.4 to 199.5 us in 57 samples, on eight threads at once
+  139.8 s to 170.6 s after the app started**: 16.4 to 199.5 us in 57 samples, on eight threads at once
   with the main thread on the cpu of the first, the threads all looping whenever one
   measured. That is what eight busy cpus get for a `gettid`, not the state of one cpu.
 
@@ -152,7 +152,7 @@ given.
   the end of one grace period see it 61 to 105 ms after it was asked. The threads are in
   `cpu:/background`.
 - **Sockets.** A `socket(AF_INET6, SOCK_DGRAM)` cost a thread of the app 690 to 5472 us
-  when it made 128 alone in the first seconds of a run (1067 us as root, 137 ms for the
+  when it made 128 alone in its first seconds (1067 us as root, 137 ms for the
   128); 19456 made by eight threads in passes of 128 when asked took 9 s as root and 10 to
   15 s as the app, and the slowest thread of a pass 143 ms as root and 565 to 1145 ms as
   the app.
@@ -175,7 +175,7 @@ binary>`: as root in `u:r:su:s0`, `CapEff 000001ffffffffff`, cgroups at the root
 (`cpuset:/`, `cpu:/`, `blkio:/`), `RLIMIT_NOFILE 32768/32768`, `RLIMIT_SIGPENDING
 15543/15543`. A process of root has no `cpu.max` under `/sys/fs/cgroup/system/uid_0/pid_<pid>/`
 (`open errno 2`). A `gettid` as root costs 5 to 19 us in a loop on one cpu (117 and 127 us
-at 31 and 33 s of a run) and an option of 184 bytes 17 to 57 us (147 us at times). Making
+at 31 and 33 s after the app starts) and an option of 184 bytes 17 to 57 us (147 us at times). Making
 two instances of tracefs and writing their filters takes 620 ms.
 
 - **The kernel image lies 2 MiB above the start of RAM on this device.** `/proc/iomem` as
