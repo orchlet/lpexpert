@@ -776,6 +776,16 @@ class Store:
             ).fetchall()
         return {cast(str, row[0]): _exploit(tuple(row)) for row in rows}
 
+    def tried(self, cve_id: str) -> list[Exploit]:
+        """How the work on the exploit of one CVE ended on every branch it was tried on, the
+        oldest first."""
+        with self._connect() as db:
+            rows = db.execute(
+                f"SELECT {_EXPLOIT} FROM exploit WHERE cve_id = ? ORDER BY created_at, branch",
+                (cve_id,),
+            ).fetchall()
+        return [_exploit(tuple(row)) for row in rows]
+
     def save_exploit(self, record: Exploit) -> None:
         with self._connect() as db:
             db.execute(

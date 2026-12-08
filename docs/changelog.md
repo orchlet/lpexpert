@@ -4,6 +4,14 @@ Newest first.
 
 ## 2026-12-08
 
+- The same CVE on another kernel is lent the work done on the first. When a CVE was worked on
+  on another branch and that work ended, every agent of its case on this one finds what it left
+  under `earlier/<branch>/` in its working directory: the page that says how it ended and what
+  every round came to, the exploit as its last round left it, and the documents of its rounds.
+  It is the project's own work on the CVE, so the rule against reading another's exploit does
+  not hold of it. The prompt tells the agent to take the approach over and no address, offset
+  or timing, the evaluator and the reflection are told that the agent was given it, and
+  nothing of it goes into the knowledge.
 - What the agent and the evaluator of CVE-2026-64560 on android17-6.18-2026-09 (r2) left in
   the knowledge: eighteen documents of the device, told as what was measured and what it came
   to (the rate of a race between a pid lookup and a sighand lock against a non-leader exec,

@@ -205,6 +205,17 @@ class StoreTests(unittest.TestCase):
         )
         self.store.save_exploit(proven)
         self.assertEqual(self.store.exploits("branch-a"), {high.id: proven})
+        # The same CVE tried on another kernel later: both are kept, the earlier first.
+        later = replace(
+            proven,
+            branch="branch-b",
+            revision="branch-b-r1",
+            materials="exploits/CVE-2026-1/branch-b",
+            created_at="u",
+        )
+        self.store.save_exploit(later)
+        self.assertEqual(self.store.tried(high.id), [proven, later])
+        self.assertEqual(self.store.tried(low.id), [])
 
     def test_rounds_are_counted_from_the_start_and_kept_as_they_come(self):
         cve = "CVE-2026-0001"

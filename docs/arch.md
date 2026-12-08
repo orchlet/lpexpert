@@ -179,8 +179,9 @@ session of its own:
 
 1. **Exploit.** An agent works in the branch's worktree at that release, with the kernel's
    symbol table, configuration, and types as its compiler laid them out, the LPE assessment,
-   and what the rounds before left. It puts the exploit's C files in `exploit/` and ends its
-   turns with requests to run; the harness compiles them, runs the result on the device, as an
+   what the rounds before left, and, when the same CVE was worked on on another branch, what
+   that work left. It puts the exploit's C files in `exploit/` and ends its turns with
+   requests to run; the harness compiles them, runs the result on the device, as an
    untrusted app or, when the agent asks for it as a development aid, as the shell user, and
    answers with what the exploit printed, how it ended, and the end of the kernel log. The
    agent goes on until it gives its last word, success or failure, and writes an account of the
@@ -246,8 +247,23 @@ with what, and what it came to, in a way another agent can repeat: "a thread tha
 for 100 to 420 ms while three passes of `mprotect` over 16384 VMAs hold the write lock", not
 "runs 7 to 27 held the lock 197-424 ms". What one bug's exploit did step by step, how its
 primitives were chained, and what came of trying, belongs to that CVE's notes, which go with
-its materials and are read by the agents of that CVE alone. When a way of exploiting is
-general, it is a document of `knowledge/exploit/`, told so far as the idea goes.
+its materials and are read by the agents of that CVE alone, on whichever branch it is taken
+up. When a way of exploiting is general, it is a document of `knowledge/exploit/`, told so far
+as the idea goes.
+
+The same CVE is taken up on one branch after another, and the later work does not begin
+where the first did. When the work on a CVE has ended on another branch, every agent of its
+case on this one finds what that work left in its working directory, under `earlier/<branch>/`:
+the page that says how it ended and what every round came to, the exploit as its last round
+left it, and the documents of its rounds. It is this project's own work on the same CVE, so
+the rule against reading someone else's exploit does not hold of it, and an agent may build
+on it; it is lent as the materials of that CVE and changes nothing in the knowledge. What was
+measured on another kernel is not true of this one: the prompt says that the approach is to
+be taken over, and that no address, offset or timing is, since those are in `lpx/` and had on
+the device. The account of the round says what was taken from there and what had to change.
+The evaluator and the reflection are told that the agent was given it: the first judges
+whether the exploit reaches the bug in the kernel of this release, as it judges any other
+and by the same rules; the second says what of the earlier work is still worth trying here.
 
 The agent that writes works from an attacker's position. The exploit runs as an ordinary app,
 `untrusted_app`, with no permission but the Internet and nothing else, and everything has to come
@@ -262,10 +278,12 @@ of the exploit knowledge, and what the web says about the bug; what an app can s
 device it learns by running code there. The agents may search the web for what is known about
 the bug and for the general ways of exploiting kernels, and may not read an exploit or a proof
 of concept of the CVE at hand, not even to compare with: the exploit is the answer this work
-is to find. The first round of a CVE reads the knowledge before the tree and keeps what the web
-has on the bug in `notes/round-1/RESEARCH.md`. The test bed gives what a device keeps: every
-run starts from one snapshot, so KASLR's slide is the same in every run, and the report of a
-run shows the kernel log, where an oops prints addresses. The three prompts say so, and that
+is to find. What the project's own earlier work on the CVE left on another branch is the one
+exception, lent under `earlier/`. The first round of a CVE reads the knowledge before the tree
+and keeps what the web has on the bug in `notes/round-1/RESEARCH.md`. The test bed gives what
+a device keeps: every run starts from one snapshot, so KASLR's slide is the same in every run,
+and the report of a run shows the kernel log, where an oops prints addresses. The three prompts
+say so, and that
 an exploit with an address taken from a report is no success: it has not got past KASLR by
 anything an app has. It may end its work with one to show what it does once it has an
 address, and its document says so; the evaluator says how far the exploit gets without it.

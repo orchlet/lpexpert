@@ -268,8 +268,9 @@ image on the kernel of a GKI release, in QEMU.
   as the last run left it when a CVE is taken up again, and the agent that writes has a
   shell. A round is this:
   1. **Exploit.** A new agent gets the CVE, the LPE assessment, the exploit and the documents
-     of the rounds before, the reflection on the last one, a copy of the knowledge, and
-     the web. The first round of a CVE is told to read the knowledge before all else and then
+     of the rounds before, the reflection on the last one, a copy of the knowledge,
+     the web, and what the same CVE left on another branch when it was worked on there.
+     The first round of a CVE is told to read the knowledge before all else and then
      the web, one query at a time, for what is written about the bug itself, for how bugs
      like it were exploited elsewhere, and for what an app on Android may do, and to write
      what it finds to `notes/round-1/RESEARCH.md`, which the rounds and the reviewers after
@@ -359,10 +360,37 @@ image on the kernel of a GKI release, in QEMU.
   | `notes/round-1/RESEARCH.md` | the exploit agent of the first round | What the web has on the bug and on how bugs like it were exploited elsewhere, each source with its address; no exploit or proof of concept of the CVE |
   | `knowledge/**/*.md` | lpexpert, read-only | A copy of the knowledge, made anew before every step |
   | `lpx/System.map`, `lpx/gki.config`, `lpx/types.h` | lpexpert, read-only | The kernel's symbol table, configuration, and types as its compiler laid them out, put there again before every step |
+  | `earlier/<branch>/` | lpexpert, read-only | How the work on the same CVE ended on another branch, when it was worked on there: copied from its materials before every step |
 
   The last words: the exploit agent's is `{"run": false, "outcome": "root | escaped | none",
   "summary"}`; the evaluator's `{"success": true | false, "summary", "ideas":
   ["<name>.md", ...]}`; the reflection's `{"again": true | false, "summary"}`.
+- **The same CVE on another kernel.** A CVE is worked on once per branch, and the later work
+  is lent the earlier. `Store.tried(cve)` gives the `exploit` row of one CVE on every branch
+  it ended on, oldest first; a row is written only when the work on a pair ends, so a pair
+  that is still open lends nothing. For a case, `_earlier` keeps the rows of the other
+  branches, and `_lend` copies into the worktree, under `earlier/<branch>/`, what each of
+  their materials holds of the work: `INDEX.md`, `exploit/` as the last round left it, and
+  every `round-K/` with its documents and its exploit. `System.map` and
+  `kernel_aach64_dot_config` are not copied, since they are that kernel's, nor is any
+  `.claude/` the agent's program left in a directory. A materials directory that the store
+  still names and that is gone is an error, not a pair lent in part. As with `lpx/` and the
+  knowledge, the copy is made anew as every agent of the case starts, since an agent has a
+  shell, and `_clear` takes it out with the rest.
+  The prompt of the exploit agent gets a section when something was lent, between what the
+  rounds before left and the knowledge: for each branch its release and what the work came
+  to, in the evaluator's or the reflection's words; what `earlier/<branch>/` holds; that the
+  approach is to be taken over and no address, offset or timing, which are this kernel's in
+  `lpx/` and had on this device; and that the account of the round says what was taken and
+  what had to change. The list of what an attacker knows beforehand names it, and the rule
+  of the web names it as its one exception. The prompts of the evaluator and of the
+  reflection say, where `earlier/` exists, that it is this project's own work on the CVE and
+  that the agent was given it to build on, so that it is not taken for someone else's
+  exploit: the evaluator still judges whether the privilege comes from the bug in the kernel
+  of this release, and an address taken from a run's report there is one taken from a
+  report; the reflection says what of the earlier work is still worth trying here. Nothing
+  of `earlier/` is for the knowledge: the rule of what a document of the knowledge names
+  does not move.
 - **The knowledge.** `<root>/knowledge/` is part of the repository, in git, and is meant to
   grow; `lpexpert.knowledge.Knowledge` is its door. Its first eleven documents were written by
   hand on 2026-12-03 from four public Android exploits the user pointed at, which no agent is
