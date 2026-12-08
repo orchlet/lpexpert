@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-08
+
+- What the agent and the evaluator of CVE-2026-64560 on android17-6.18-2026-09 (r2) left in
+  the knowledge: eighteen documents of the device, told as what was measured and what it came
+  to (the rate of a race between a pid lookup and a sighand lock against a non-leader exec,
+  where the frames of two calls lie on the kernel stack of a thread, what a socket option
+  that patches the text costs, the alias of the image), what was added to two and revised in
+  six documents of the exploit knowledge. The document that was the recipe of the bug in the
+  directory of the device and three that told the experiments of one exploit's loop were
+  kept out; eleven that said the same thing as another are one document each.
+
 ## 2026-12-07
 
 - What the agent and the evaluator of CVE-2026-98260 on android17-6.18-2026-09 (r13), the
