@@ -297,3 +297,9 @@
   were to be run again. A rule for what goes into shared text has to say where the line is
   with an example of each side, and the few parts that need no judgement are checked where
   the text is written.
+- A pattern is tested against what is left after the cleaning it was written for. The gate of
+  the knowledge refused `run 7` and `Round 2`, and the documents cleaned by hand the day
+  before still said "won in 3 of 4 runs", "over the run", "of one run": a number before the
+  word, which the pattern did not see. A sweep made for the rule, not for the pattern, found
+  fifty-seven lines in eighteen documents. After a cleaning by hand, search for the rule's own
+  words once more with a wider net than the check.

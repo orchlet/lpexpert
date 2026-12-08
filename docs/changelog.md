@@ -16,6 +16,10 @@ Newest first.
   check found what the cleaning of 2026-12-07 left in eighteen documents: a count of runs, a
   total over a run, the steps of one exploit's round, times in seconds of a run. They say
   now what was measured and when.
+- `revise` and `publish` refuse a count of runs too (`3 of 4 runs`, `2 runs`), the form the
+  check did not see: how often something came off is said as a rate. A lesson says to search
+  for the rule's own words once more, with a wider net than the check, after a cleaning by
+  hand.
 
 ## 2026-12-07
 

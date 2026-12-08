@@ -172,6 +172,8 @@ class KnowledgeTests(WithKnowledge):
             ("Run 7 parked for 98 ms.", "Run 7"),
             ("Shown by run 1 of the app, the first one.", "run 1"),
             ("The lock was held 197 to 424 ms (runs 7 to 27).", "runs 7 to 27"),
+            ("The exploit was won in 3 of 4 runs on the emulator.", "3 of 4 runs"),
+            ("The lock was held in 2 runs.", "2 runs"),
             ("Round 2 of the work showed it.", "Round 2"),
             ("The fix of CVE-2026-12345 leaves it open.", "CVE-2026-12345"),
         ):

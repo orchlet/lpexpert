@@ -30,10 +30,12 @@ PROTOCOL = "2025-06-18"
 # CVEs and of other runs: a CVE, and a run or a round by its number. The rest of what stays
 # out (an exploit's roles, its stages, a chain) takes judgement and is in the prompts.
 # `runs 2.1 s` and `runs 50 %` are measurements, not the work's numbers. `runs 3 threads` is
-# caught too: the refusal quotes the line, and "has 3 threads" says it as well.
+# caught too: the refusal quotes the line, and "has 3 threads" says it as well. `3 of 4 runs`
+# is a count of the work's runs: how often something came off is said as a rate.
 WORK = re.compile(
     r"CVE-\d{4}-\d+"
     r"|\b[Rr]uns? \d+(?![.\d]|\s*(?:%|percent|us\b|ms\b|ns\b|s\b))(?: (?:to|and|through) \d+)?"
+    r"|\b\d+ (?:of \d+ )?[Rr]uns?\b"
     r"|\b[Rr]ounds? \d+\b"
     r"|\bthe \d+(?:st|nd|rd|th) run\b"
 )

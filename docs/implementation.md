@@ -402,7 +402,9 @@ image on the kernel of a GKI release, in QEMU.
   does not ("runs 7 to 27 held the lock"). The check found why it is needed on its first day:
   the pattern was written for `run 7` and let `Run 7`, the form every document had, through.
   Write the pattern against what is really written, and test the form at the start of a
-  sentence.
+  sentence. The second form was found a day later in documents cleaned by hand: `3 of 4 runs`,
+  a number before the word. A count of runs is refused now; how often something came off is
+  said as a rate ("about one win in 35,000 attempts").
 
   **Revisions, with compare-and-swap.** Everything else is written through two tools of
   lpexpert's that every agent of a CVE has, `read` and `revise`, of the MCP server
