@@ -21,6 +21,12 @@ rest is read in the source and is to be checked against a measurement.
   none of them (a deleted timer was still in its slab 350 ms after the call); called from the
   cpu they were queued on, it released them every time. Durations: 18 to 46 ms on one boot,
   21 to 57 ms on another, 102 ms once; the first call of a process took 262 ms once.
+- Durations in three more boots, each asked for by a thread pinned to cpu 0: 17 to 74 ms in
+  eight rounds and 26 to 45 ms in three, the other cpus idle or spinning in user mode. With
+  eight threads at nice -20 spinning on the eight cpus meanwhile: 203 ms. **The kthreads of
+  RCU wait behind spinners at that priority.** With eight threads at nice 0 making one socket
+  option every 150 us on the eight cpus: 43 and 82 ms in a quiet moment, 205 and 222 ms while
+  the services of the first warning's report were beginning (see below).
 - A callback is queued on the cpu its caller runs on, and a child inherits the affinity of the
   thread that made it. A thread pinned to one cpu, and all it forked meanwhile, have their
   callbacks flushed by a grace period asked for on that cpu.
@@ -64,6 +70,12 @@ trace shows `lsof`, `screencap`, `logcat`, `bugreport_procd`, `ip`, `ip6tables-r
 `modinfo`, `date`, `sleep`, `sh` taking order-1 pages by the hundred: a bugreport runs for
 tens of seconds after the warning. Work begun in that time meets their frees.
 
+In three more boots `dmesgd` began 116 to 232 ms after the warning and ran 1.6 to 2.0 s;
+`vendor.dumpstate-default` began 2.3, 6.3 and 9 s after the warning and ran 2.5, 7.9 and
+10.5 s. An order-1 page that came back in the last second of that service was taken by
+another allocator of the system (once in three boots); in the rounds made while the service
+ran otherwise the page was still had by the thread that waited for it.
+
 ## The first seconds after the snapshot
 
 `/proc/vmstat`'s `pgfree` grew by 35510 pages in a second in the first seconds after the app starts (measured
@@ -85,3 +97,17 @@ kthread ran; in the same window `rcuop/2` freed 159 order-1 pages and `rcuop/6` 
 system's callbacks, released by the same grace period), and the page was still taken by a
 thread on cpu 6, as the fourth new slab it asked for. The pages freed on another cpu's list
 did not come before it.
+
+In three other boots, in five rounds: the callback kthread of cpu 0 (`rcuop/0`) ran on cpu 4
+in four of them and on cpu 3 in one, and, in the two whose trace of the pages was kept, freed
+the order-1 page 35 and 117 ms after the dying task had been parked; the thread of that cpu
+took it 3 and 6.7 ms later, as the second new slab it asked for. So the cpu is not the same
+from one boot to the next: a thread has to sit on every cpu for one of them to be the first
+to ask that cpu for a page of that order.
+
+The list is not kept for long. In one round `rcuop/0` freed an order-1 page on cpu 2, and
+200 ms later `rcuop/2`, freeing pages on that cpu, drained the cpu's list to the buddy
+allocator (`mm_page_pcpu_drain`: the list was over its mark); 550 ms after that a thread of
+`binder` on cpu 4 had the two pages with two allocations of order 0 (`GFP_NOWAIT`). Nothing
+had asked cpu 2 for a page in those 200 ms. Where a thread of the test sat ready on that
+cpu, the page was had 0.6 and 1.2 ms after it came back.

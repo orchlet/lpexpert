@@ -13,6 +13,30 @@ A thread of the app is served late where tasks of other groups are runnable:
 a thread woken by a byte in a pipe ran 5 and 32 ms after its wake, against 1.4 to
 5.7 ms in a development run as root.
 
+Root can put its own process into these two groups and be served as an app is: `0`
+written to `/dev/cpuctl/background/cgroup.procs` and to `/dev/cpuset/background/cgroup.procs`
+moves it (`2:cpu:/background` and `3:cpuset:/background` afterwards; there is no
+`/sys/fs/cgroup/background`). Threads made afterwards are born in it. Measured there, as
+root, with the kthreads of the system left in the root groups:
+
+- a thread woken by a futex ran up to 0.9 s after its wake while the system was busy;
+- **a thread at nice 0 does not run on a cpu where a thread of its own process spins at
+  nice -20**: the spinner must sleep first (200 ms in one case). A thread that may not be
+  held back is not to spin on a cpu that has to serve another;
+- two threads at nice -20 of the same process on one cpu have half of it each;
+- a `gettid` that costs 7 to 18 us on an idle cpu cost 488 to 800 us (the mean of 400) on
+  a cpu busy with a task of another group, and the thread there was served 300 to 900 ms
+  after it was woken;
+- the first task of a boot killed in the wait of an exec for the lock of its mm took 108 to
+  218 ms to die, and the next ones 2 to 10 ms (in a process of the root groups: 153 and
+  170 ms for the first).
+- Measured again with a task that had no timer: killed in the wait of an exec for the lock
+  of its mm, it died 2 ms after the kill, as the first one of its boot. One that drew the
+  kernel's first warning on its way out died 86 to 430 ms after the kill: **the dying task
+  prints the warning itself**, and its lines took 36 to 80 ms in the kernel's own
+  timestamps. The next ones with a timer died in 1.2 to 17 ms (the document on an exec
+  that goes through says what the warning leaves behind and how to tell the first of a boot).
+
 ## What the filter lets through, and what SELinux refuses
 
 The filter of the app lets through: `timer_create` on the thread CPU clock and
@@ -76,9 +100,17 @@ from the snapshot, begins enforcing.
 - The wait for a thread killed while another thread held the lock of its mm
   took 2 ms to 2.4 s: its exit waits in `exit_mm()` for the other thread's
   `mprotect()` to end.
+- Eight threads, one a cpu, each making a routing-header option and then the next at
+  once: 0.25 to 3.7 ms an option by thread in one boot (a slab of 32: 8 to 118 ms), 0.15
+  to 0.5 ms in another; in six rounds one or two of the eight threads were served 100 to
+  600 ms after the word they waited for.
 - A thread sent `SIGKILL` after the lock its exec waited for was let go runs
   the exec to its end: the new program is killed on its return to user mode,
   before it runs, and the wait answers `signal 9`, not the new program's exit.
+
+A boot may keep one cpu busy for long. On one boot seven of the eight cpus were quick
+only after 35 s (the costliest of the seven 88 us), and a later wait for all eight ran
+out after 15 s with the same seven.
 
 ## A grace period
 
@@ -86,6 +118,8 @@ Asked for by the app (`membarrier(MEMBARRIER_CMD_GLOBAL)`): 8 to 61 ms before
 work and 10 to 128 ms after a kill, over about fifty cycles; in four of them
 261 to 340 ms after, once 467 ms and once 859 ms. It is as short for the app as
 for root, in a busy minute too.
+Once more 518 ms, in a minute in which a process of the system had crashed
+(`crash_dump64` in the kernel's log); 18 to 41 ms in the other cycles of that boot.
 
 ## The files of the harness
 
@@ -103,14 +137,23 @@ permissive, it is read (`permissive=1 ... success=yes`).
 `files` under it is mode 777; `/data/user/0` and `/data/user` are 751 of root,
 `/data` 771 of system (1000). A process of fsuid 0 that has no capability does
 not own the first and cannot search it, root or not: `open()` of the
-file under it answers EACCES. Once the device is permissive the app's own
-`chmod()` on that directory is allowed, and the read goes through.
+file under it answers EACCES. **The app's own `chmod()` on that directory is
+allowed while the policy enforces.** In every run of an app a `chmod()` of
+0711 on `/data/user/0/io.lpexpert.runner` and on `files` answered 0 to both,
+made before anything else while a tracepoint event was still refused, and
+the directory read `mode 711 uid 10116` afterwards. So the read goes through
+as soon as the process that makes it has `fsuid` 0 and the device is
+permissive; nothing of it waits for the switch but the read itself.
 
 ## What one warning of the kernel starts
 
 The first `WARNING` of a boot comes with `dmesgd`: started 116 to 150 ms after
 it, it ran 1.4 to 2.1 s; the pages of the device are churned for tens of
 seconds after it, as under r40.
+
+In ten more boots: `init` processed the action 70 to 300 ms after the warning, the
+service's process began 150 to 650 ms after it, and it ran 1.0 to 2.7 s. What it began
+for follows 2.3 to 9 s after the warning (`vendor.dumpstate-default`).
 
 ## The first seconds after the app starts
 

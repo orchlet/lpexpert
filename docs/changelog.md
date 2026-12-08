@@ -4,6 +4,17 @@ Newest first.
 
 ## 2026-12-08
 
+- What the agent and the evaluator of CVE-2026-98260 on android16-6.12-2025-09 (r39) left in
+  the knowledge, the first case lent the work of another kernel: a new way of exploiting
+  (`spend-the-once-a-boot-warning-on-a-victim-reaped-before-its-free.md`: where a bug warns on
+  the path that leaves the stale state, the first warning of a boot is drawn by a real round
+  whose unlink runs while the stale object is still allocated), a document of the device (what
+  an exec does to the timers of its thread, what the first warning of a boot costs, a reap
+  through a timer that is still allocated), a correction of the tracepoints of the allocator
+  (an event on `kmem_cache_alloc` reports nothing of `sock_kmalloc()`, which reports on
+  `kmalloc`: what had looked like an event that falls silent), and revisions of three
+  documents of the device and four of the exploit knowledge. One sentence that told a round of
+  one exploit was cut.
 - The same CVE on another kernel is lent the work done on the first. When a CVE was worked on
   on another branch and that work ended, every agent of its case on this one finds what it left
   under `earlier/<branch>/` in its working directory: the page that says how it ended and what

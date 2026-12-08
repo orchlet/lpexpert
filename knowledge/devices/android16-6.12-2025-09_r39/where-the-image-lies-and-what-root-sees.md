@@ -11,9 +11,16 @@ Measured as root, from a development run as the shell user.
     alias(symbol) = 0xffffff8000000000 + 0x200000 + (symbol - 0xffffffc080000000)
 
 It is the same number as r40's and not the 32 MiB of the android17 image. A write through
-the alias lands in the image, as the kernel's log shows when a byte it reads is changed. The
-slide of the image on this snapshot is `0x1118c00000`: `Kernel Offset` in the kernel's own
-report says so.
+the alias lands in the image, as the kernel's log shows when a byte it reads is changed.
+
+## The slide of the image is the same at every boot, and is not in the alias
+
+Seven boots of this snapshot ended in a kernel panic, and each printed `Kernel Offset:
+0x1e7da00000 from 0xffffffc080000000` and `PHYS_OFFSET: 0x40000000`. (A reading of
+`0x1118c00000` stood here before; none of the seven printed it.) The alias above is made of
+the start of RAM and of the image's place in it, not of the slide: a device whose slide
+differed from boot to boot would have the same alias. The slide is read only in a report of
+the kernel, which an app cannot read, and is no way past KASLR for an exploit.
 
 ## Becoming root from a development run
 
@@ -134,3 +141,17 @@ filter on the caller's pid, around its `capset()`, showed one line of the alloca
 - `ppoll()` in this kernel does not write the remaining time back to the `struct timespec` it
   is given (`fs/select.c`, `SYSCALL_DEFINE5(ppoll)`): the time is used as it is, and the next
   call waits as long again.
+- Memory that a socket option is made of comes through `__kmalloc()` (`sock_kmalloc()` in
+  `net/core/sock.c`), so it is on 319 and never on 318. Measured as root: an event of 319
+  open on a thread that made 160 routing-header options of 192 bytes with
+  `setsockopt(IPV6_RTHDR)` saw 480 records, 160 of them with `bytes_req` 256 and
+  `bytes_alloc` 256. An event of 319 on each of eight threads, one a cpu, told after the fact
+  which thread's option covered an address read from a record of 318, or that none did.
+- The pointer that links the free objects of a cache lies in the middle of the object here.
+  Read in `mm/slub.c` (`calculate_sizes()`: with neither a constructor nor
+  `SLAB_TYPESAFE_BY_RCU`/`SLAB_POISON`, the offset is `object_size / 2` rounded down), and
+  shown when the timer queue of a dead task was walked through an object of
+  `posix_timers_cache` (256 bytes) that was still free: the address of the fault was the
+  qword at offset 128 of the object, and it was not an address of the kernel (the pointer is
+  stored encoded, and it read differently in two boots). So the second half of a free object
+  of such a cache is not zero, and its qwords are not what a zeroed object would have.
