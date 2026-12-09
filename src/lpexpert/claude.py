@@ -344,7 +344,7 @@ def session_of(launch: Path) -> str | None:
     return None
 
 
-def _final_result(stdout: str) -> dict[str, Any]:
+def final_result(stdout: str) -> dict[str, Any]:
     """The CLI's closing result event, the last line of its stream, or an empty mapping when
     it printed none."""
     for line in reversed(stdout.splitlines()):
@@ -360,7 +360,7 @@ def _final_result(stdout: str) -> dict[str, Any]:
 
 
 def _decode(stdout: str, stderr: str, exit_code: int, session_id: str, emit: Emit) -> AgentReply:
-    result = _final_result(stdout)
+    result = final_result(stdout)
     for denial in cast(list[dict[str, Any]], result.get("permission_denials") or []):
         emit(
             "permission_denied",

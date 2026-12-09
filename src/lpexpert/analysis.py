@@ -22,6 +22,7 @@ from orchlet.contracts import OutputCodec
 from orchlet.policies import ExponentialRetry
 from pydantic import BaseModel, ConfigDict, Field
 
+from .claude import final_result
 from .kernel import GKI_CONFIG, Branch, KernelTrees, Landing, Scene
 from .store import (
     AFFECTED,
@@ -89,15 +90,12 @@ class Tally:
     tokens_in: int = 0
     tokens_out: int = 0
 
-    def add(self, stdout: str) -> None:
-        """Count the result object the CLI printed on stdout."""
-        try:
-            report: Any = json.loads(stdout)
-        except ValueError:
+    def add(self, stream: str) -> None:
+        """Count what the CLI reported in the result event at the end of its ``stream``; a
+        turn that printed none, cut or crashed, spent nothing as far as this says."""
+        result = final_result(stream)
+        if not result:
             return
-        if not isinstance(report, dict):
-            return
-        result = cast(dict[str, Any], report)
         usage = cast(dict[str, Any], result.get("usage") or {})
         self.calls += 1
         self.turns += int(result.get("num_turns") or 0)

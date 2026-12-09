@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-09
 
+- The tally of what the agents of a branch spent counted nothing from 2026-12-06 on, since
+  the CLI's stream went into `stdout.log`: it took the stream for one JSON object. It reads
+  the result event at the end of the stream now. The logs of the runs since say nothing of
+  the spend; the CLI's transcripts still do.
 - The knowledge in three layers, recorded and reviewed. `knowledge/kernel/<release>/`,
   `android/<image>/` and `device/<name>/` (`[knowledge] device`, `emulator/lpexpert` by
   default) take the place of `knowledge/devices/<release>/`. An agent at work writes no

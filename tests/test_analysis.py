@@ -45,6 +45,13 @@ EVIDENCE = [Evidence("code", "a.c:1", "the bug")]
 BUILT = [Evidence("config", "CONFIG_A", "y")]
 FINDINGS = LpeFindings("high", "An app can reach it.", "none", ["CFI"], EVIDENCE)
 LPE = json.dumps(asdict(FINDINGS))
+# What the CLI prints for one turn, as its stream filter passes it on: its other events, then
+# the result, each a line of its own.
+STREAM = (
+    '{"type":"system","subtype":"init"}\n'
+    '{"type":"result","num_turns":1,"duration_ms":60000,'
+    '"usage":{"input_tokens":1000000,"output_tokens":1000}}\n'
+)
 
 
 def cve(
@@ -103,7 +110,7 @@ class Scripted(AgentBackend):
             raise LookupError(f"no answer for {stage} {cve_id} at {release}")
         if text.startswith("!"):
             raise RuntimeError(text[1:])
-        return AgentReply(text, session_id=f"{stage}-{cve_id}")
+        return AgentReply(text, STREAM, session_id=f"{stage}-{cve_id}")
 
 
 class SeriesTests(unittest.TestCase):
@@ -566,6 +573,26 @@ class RunTests(HistoryCase):
         self.assertEqual(self.decided("7", "b2"), (UNCERTAIN, "agent on b1", "triage-CVE-2026-7"))
         self.assertEqual(
             self.decided("8", "b2"), ("not_affected", "agent on b1", "triage-CVE-2026-8")
+        )
+
+    def test_what_the_agents_of_a_branch_spent_is_said_once_the_branch_is_done(self):
+        agent = Scripted(
+            {
+                "CVE-2026-5": answer("affected"),
+                "CVE-2026-6": answer("not_affected", "config_disabled"),
+                "CVE-2026-7": answer("not_affected", "other"),
+                "CVE-2026-8": answer("uncertain"),
+            }
+        )
+        with self.assertLogs("lpexpert.analysis", level="INFO") as logged:
+            self.assertEqual(run(self.job(agent)), 0)
+        # Every call was made on the first branch: the second has the same code, so it shares.
+        calls = len(agent.calls)
+        self.assertGreater(calls, 1)
+        spent = f"{calls} agent calls, {calls} turns, {calls} minutes"
+        self.assertIn(
+            f"INFO:lpexpert.analysis:b1: {spent}, {calls}.0M tokens in, {calls}k tokens out",
+            logged.output,
         )
 
     def test_an_lpe_assessment_is_given_more_time_than_a_triage(self):

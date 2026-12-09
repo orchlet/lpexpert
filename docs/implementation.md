@@ -939,7 +939,8 @@ rests on is the same at the release of the new verdict.
 - Both prompts carry what the agent would otherwise read for: the affected files that are in
   the tree, what the history knows about the listed commits, and the whole GKI configuration,
   21 KB. Nothing is built in a worktree, and the prompt says so.
-- What the turns of a branch spent is summed from the CLI's result objects and logged.
+- What the turns of a branch spent is summed from the result event at the end of each turn's
+  stream (`stdout.log`) and logged; a turn that printed none is not counted.
 
 ### The cost of a verdict
 
