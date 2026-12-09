@@ -259,7 +259,17 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         store = Store(self.root / "lpexpert.db")
         author = self.root / "b1.json"
         author.write_text(
-            json.dumps({"role": "evaluator", "cve_id": "CVE-2026-5", "branch": "b1", "round": 1})
+            json.dumps(
+                {
+                    "role": "evaluator",
+                    "cve_id": "CVE-2026-5",
+                    "branch": "b1",
+                    "round": 1,
+                    "tag": "b1_r2",
+                    "image": "phone-userdebug-1",
+                    "device": "emulator/lpexpert",
+                }
+            )
         )
         settings = recording(ClaudeSettings(), store.path, author)
         backend = ClaudeBackend(settings, executable=self.executable)

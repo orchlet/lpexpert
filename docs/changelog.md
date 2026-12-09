@@ -20,6 +20,10 @@ Newest first.
   `exploit_round` loses `ideas`; `exploit.ideas` names the documents the entries of a case
   went into. The documents under `knowledge/devices/` are sorted into the layers by hand, in
   the commit that follows.
+- An entry says where its facts belong. Who recorded it is kept with the kernel release, the
+  Android image and the machine of its case, and the review is told the three directories once
+  for each case of a pass, before its entries. A first pass with the real CLI, on six entries
+  recorded by hand, had named the image by its release and the machine by guess.
 - What the agent and the evaluator of CVE-2026-43499 on android16-6.12-2025-09 (r35) left in
   the knowledge: two new ways of exploiting (`a-stale-pi-blocked-on-walked-by-a-change-of-policy.md`:
   a thread whose `pi_blocked_on` still names a waiter of a dead frame of its own is walked by a

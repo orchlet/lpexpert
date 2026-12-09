@@ -17,7 +17,7 @@ import sqlite3
 import sys
 from collections.abc import Callable, Generator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, TextIO, cast
@@ -56,6 +56,8 @@ WORK = re.compile(
 # The roles of the agents that record entries of the raw knowledge, and the states an entry is
 # in: open while the step that wrote it is at work, queued for the review, reviewed.
 ROLES = ("exploit agent", "evaluator", "reflection")
+# What the file naming an agent holds as words: the CVE, the branch, and the three places.
+NAMED = ("cve_id", "branch", "tag", "image", "device")
 OPEN, QUEUED, REVIEWED = "open", "queued", "reviewed"
 
 
@@ -113,16 +115,25 @@ class Proposal:
 
 @dataclass(frozen=True)
 class Author:
-    """Who recorded an entry of the raw knowledge: the role of the agent, and the case and the
-    round it worked in. The runs behind what it recorded are with the materials of that round."""
+    """Who recorded an entry of the raw knowledge: the role of the agent, the case and the
+    round it worked in, and the kernel release, the Android image and the machine it worked
+    on, which name where in the knowledge what it recorded belongs. The runs behind what it
+    recorded are with the materials of that round."""
 
     role: str
     cve_id: str
     branch: str
     round: int
+    tag: str
+    image: str
+    device: str
 
     def __str__(self) -> str:
         return f"the {self.role} of {self.cve_id} on {self.branch}, round {self.round}"
+
+    def places(self) -> str:
+        """The three directories of the knowledge the facts of this author's case belong to."""
+        return f"`kernel/{self.tag}/`, `android/{self.image}/` and `device/{self.device}/`"
 
 
 @dataclass(frozen=True)
@@ -509,6 +520,9 @@ CREATE TABLE IF NOT EXISTS knowledge_entry (
     cve_id TEXT NOT NULL,
     branch TEXT NOT NULL,
     round INTEGER NOT NULL,
+    tag TEXT NOT NULL,
+    image TEXT NOT NULL,
+    device TEXT NOT NULL,
     subject TEXT NOT NULL,
     layer TEXT,
     path TEXT,
@@ -535,33 +549,51 @@ CREATE TABLE IF NOT EXISTS knowledge_review (
 """
 
 _ENTRY = (
-    "id, role, cve_id, branch, round, subject, layer, path, base, diff, text, changes, state,"
-    " review, outcome, documents, note, created_at, reviewed_at"
+    "id, role, cve_id, branch, round, tag, image, device, subject, layer, path, base, diff,"
+    " text, changes, state, review, outcome, documents, note, created_at, reviewed_at"
 )
 
 
-def _author(role: object, cve_id: object, branch: object, number: object) -> Author:
-    return Author(cast(str, role), cast(str, cve_id), cast(str, branch), cast(int, number))
+def _author(
+    role: object,
+    cve_id: object,
+    branch: object,
+    number: object,
+    tag: object,
+    image: object,
+    device: object,
+) -> Author:
+    return Author(
+        cast(str, role),
+        cast(str, cve_id),
+        cast(str, branch),
+        cast(int, number),
+        cast(str, tag),
+        cast(str, image),
+        cast(str, device),
+    )
+
+
+def _of(found: Mapping[str, Any]) -> Author:
+    """The author a JSON object holds: of an amendment, or of the file lpexpert writes."""
+    return _author(
+        found["role"],
+        found["cve_id"],
+        found["branch"],
+        found["round"],
+        found["tag"],
+        found["image"],
+        found["device"],
+    )
 
 
 def _change(item: object) -> Change:
     found = cast(dict[str, Any], item)
-    return Change(
-        _author(found["role"], found["cve_id"], found["branch"], found["round"]),
-        cast(str, found["at"]),
-        cast(str, found["diff"]),
-    )
+    return Change(_of(found), cast(str, found["at"]), cast(str, found["diff"]))
 
 
 def _as_json(change: Change) -> dict[str, object]:
-    return {
-        "role": change.author.role,
-        "cve_id": change.author.cve_id,
-        "branch": change.author.branch,
-        "round": change.author.round,
-        "at": change.at,
-        "diff": change.diff,
-    }
+    return {**asdict(change.author), "at": change.at, "diff": change.diff}
 
 
 def _entry(row: tuple[object, ...]) -> Entry:
@@ -571,6 +603,9 @@ def _entry(row: tuple[object, ...]) -> Entry:
         cve_id,
         branch,
         number,
+        tag,
+        image,
+        device,
         subject,
         layer,
         path,
@@ -588,7 +623,7 @@ def _entry(row: tuple[object, ...]) -> Entry:
     ) = row
     return Entry(
         cast(int, id),
-        _author(role, cve_id, branch, number),
+        _author(role, cve_id, branch, number, tag, image, device),
         cast(str, subject),
         cast(str | None, layer),
         cast(str | None, path),
@@ -635,14 +670,18 @@ class Raw:
         the document's layer for its own."""
         with self._db() as db:
             done = db.execute(
-                "INSERT INTO knowledge_entry (role, cve_id, branch, round, subject, layer,"
-                " path, base, diff, text, changes, state, documents, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, '[]', ?)",
+                "INSERT INTO knowledge_entry (role, cve_id, branch, round, tag, image, device,"
+                " subject, layer, path, base, diff, text, changes, state, documents,"
+                " created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, '[]', ?)",
                 (
                     author.role,
                     author.cve_id,
                     author.branch,
                     author.round,
+                    author.tag,
+                    author.image,
+                    author.device,
                     subject,
                     proposal.path.split("/")[0] if proposal else layer,
                     proposal.path if proposal else None,
@@ -998,7 +1037,7 @@ def _number(arguments: dict[str, Any], name: str) -> int:
 
 def who(path: Path) -> Author:
     """Whose entries a server records, from the file lpexpert writes before every step of an
-    agent: the role, and the case and the round."""
+    agent: the role, the case and the round, and the release, the image and the machine."""
     try:
         found: object = json.loads(path.read_text())
     except OSError, ValueError:
@@ -1006,18 +1045,13 @@ def who(path: Path) -> Author:
     if not isinstance(found, dict):
         raise Refused("lpexpert has not said whose entry is recorded here: record nothing")
     read = cast(dict[str, Any], found)
-    role: object = read.get("role")
-    cve_id: object = read.get("cve_id")
-    branch: object = read.get("branch")
-    number: object = read.get("round")
     if (
-        role not in ROLES
-        or not isinstance(cve_id, str)
-        or not isinstance(branch, str)
-        or not isinstance(number, int)
+        read.get("role") not in ROLES
+        or not isinstance(read.get("round"), int)
+        or not all(isinstance(read.get(word), str) and read[word] for word in NAMED)
     ):
         raise Refused("lpexpert has not said whose entry is recorded here: record nothing")
-    return Author(str(role), cve_id, branch, number)
+    return _of(read)
 
 
 def _fenced(text: str, what: str) -> str:
@@ -1050,6 +1084,9 @@ def _shown(entry: Entry) -> str:
     lines = [
         f"entry: {entry.id}",
         f"recorded by: {entry.author}, at {entry.created_at}",
+        f"seen on: the kernel of release `{entry.author.tag}`, the image"
+        f" `{entry.author.image}`, the machine `{entry.author.device}`; its places:"
+        f" {entry.author.places()}",
         f"state: {entry.state}",
         f"subject: {entry.subject}",
     ]

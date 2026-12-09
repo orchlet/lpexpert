@@ -47,8 +47,10 @@ repository and the raw knowledge in the store.
 - **The raw knowledge.** An agent at work records, and changes nothing in the knowledge. The
   raw knowledge is in the store (`Store.raw`, `lpexpert.knowledge.Raw`, a connection opened
   per call as the store does): a row per entry in `knowledge_entry`, with who wrote it (the
-  role, the CVE, the branch, the round), when, the subject, the text, and the layer its author
-  took it for, which is a hint and the review's to decide. It is in the store and not in
+  role, the CVE, the branch, the round, and the kernel release, the Android image and the
+  machine it worked on, which name the three places of the knowledge its facts belong to),
+  when, the subject, the text, and the layer its author took it for, which is a hint and the
+  review's to decide. It is in the store and not in
   files, because it is to be gone once reviewed: nothing is left to delete. An entry is
   `open` while the agents of its case may still be at work and `queued` once the case's round
   is judged; a pass takes the entries queued when it began, whichever case recorded them, and
@@ -57,8 +59,8 @@ repository and the raw knowledge in the store.
 - **The server of an agent at work.** The MCP server `knowledge` is the module's own file,
   started by the CLI in isolated mode as `python -I knowledge.py --store <db> --author
   <file>`. The author file, `<data_dir>/review/<branch>.json`, is written before every agent
-  that starts and read by the server at every call: the role, the CVE, the branch and the
-  round. Its tools (`claude.recording` gives them to the CLI):
+  that starts and read by the server at every call: the role, the CVE, the branch, the round,
+  and the release, the image and the machine. Its tools (`claude.recording` gives them to the CLI):
   - `read(path)`: a document as it is, with the hash of its content.
   - `record(subject, text, layer)`: a new entry of the case.
   - `revise(hash, diff)`: a proposal. The diff is placed against the document as it is, and
@@ -100,9 +102,13 @@ repository and the raw knowledge in the store.
     apart, under a name made of it, so in a worktree there would be one session to a branch
     and none to go on with. The knowledge is lent anew to the desk before every pass, and the
     pass writes its document there, `review-<pass>.md`.
-  - **What it is told.** The rule of the knowledge and the three layers. The entries of the
-    pass, each with its author and the directory of its runs (`RUNS.md`, `WORK.md`,
-    `EVALUATION.md`, `REFLECTION.md`). For each entry: read the runs; decide the layer and
+  - **What it is told.** The rule of the knowledge and the three layers. Once for each case
+    of the pass, where its facts belong: the three directories named by the kernel release,
+    the Android image and the machine it ran on (`# The places`), and under the paths of the
+    knowledge, since the review has nothing else to take their names from: asked of nothing,
+    the first real pass named the image by its release and the machine `cuttlefish` by
+    guess, and said so. The entries of the pass, each with its author and the directory of
+    its runs (`RUNS.md`, `WORK.md`, `EVALUATION.md`, `REFLECTION.md`). For each entry: read the runs; decide the layer and
     the document, one that exists or one to make; merge it with what is held; write it in
     the knowledge's form with `revise`. Where it is not written, say why: the runs do not
     show it, the knowledge holds it already, or it tells the steps of one exploit. A way of

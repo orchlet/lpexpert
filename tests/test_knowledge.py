@@ -328,9 +328,11 @@ class RaceTests(WithKnowledge):
         self.assertEqual(list(self.root.joinpath("kernel", "d1_r2").glob(".*")), [])
 
 
-AGENT = {"role": "exploit agent", "cve_id": "CVE-2026-5", "branch": "b1", "round": 1}
-EVALUATOR = {"role": "evaluator", "cve_id": "CVE-2026-5", "branch": "b1", "round": 1}
-ANOTHER = {"role": "exploit agent", "cve_id": "CVE-2026-6", "branch": "b1", "round": 1}
+# What the case ran on, as lpexpert says it in the file naming every agent of the case.
+SEEN = {"tag": "b1_r2", "image": "phone-userdebug-1", "device": "emulator/lpexpert"}
+AGENT = {"role": "exploit agent", "cve_id": "CVE-2026-5", "branch": "b1", "round": 1, **SEEN}
+EVALUATOR = {"role": "evaluator", "cve_id": "CVE-2026-5", "branch": "b1", "round": 1, **SEEN}
+ANOTHER = {"role": "exploit agent", "cve_id": "CVE-2026-6", "branch": "b1", "round": 1, **SEEN}
 
 
 class WithStore(WithKnowledge):
@@ -371,6 +373,11 @@ class RawTests(WithStore):
         self.assertEqual(
             (entry.author.role, entry.author.cve_id, entry.author.branch, entry.author.round),
             ("exploit agent", "CVE-2026-5", "b1", 1),
+        )
+        # What the case ran on is kept with who recorded it.
+        self.assertEqual(
+            (entry.author.tag, entry.author.image, entry.author.device),
+            ("b1_r2", "phone-userdebug-1", "emulator/lpexpert"),
         )
         self.assertEqual(
             (entry.layer, entry.text, entry.state), ("android", "Run 1 read `/proc`.", "open")
@@ -546,11 +553,14 @@ class ServerTests(WithStore):
         lacking = self.call("revise", hash=hash)
         self.assertIn("the call has no `diff`", said(lacking))
 
-    def test_an_agent_whose_author_is_not_said_records_nothing(self):
-        self.author.write_text("{}")
-        refused = self.call("record", subject="S", text="T", layer="kernel")
-        self.assertEqual(refused["isError"], True)
-        self.assertIn("has not said whose entry is recorded here", said(refused))
+    def test_an_agent_whose_author_is_not_said_in_full_records_nothing(self):
+        bare = {key: value for key, value in AGENT.items() if key not in SEEN}
+        for unnamed in ("{}", json.dumps(bare), json.dumps({**AGENT, "tag": ""})):
+            with self.subTest(author=unnamed):
+                self.author.write_text(unnamed)
+                refused = self.call("record", subject="S", text="T", layer="kernel")
+                self.assertEqual(refused["isError"], True)
+                self.assertIn("has not said whose entry is recorded here", said(refused))
         self.assertEqual(self.raw.entries("CVE-2026-5", "b1"), [])
 
     def test_the_review_writes_the_knowledge_through_its_tools(self):
@@ -576,7 +586,15 @@ class ServerTests(WithStore):
             (removed["isError"], (self.root / EXPLOIT / "index.md").read_text()), (False, INDEX)
         )
         entry = self.raw.record(who(self.author), "A fact", "A measurement.", "kernel")
-        self.assertEqual(self.call("entry", id=entry, review=True)["isError"], False)
+        shown = self.call("entry", id=entry, review=True)
+        self.assertEqual(shown["isError"], False)
+        # The review is told where what the entry saw belongs.
+        self.assertIn(
+            "seen on: the kernel of release `b1_r2`, the image `phone-userdebug-1`, the machine"
+            " `emulator/lpexpert`; its places: `kernel/b1_r2/`, `android/phone-userdebug-1/` and"
+            " `device/emulator/lpexpert/`",
+            said(shown),
+        )
         self.assertEqual(
             self.call("record", subject="S", text="T", layer="kernel", review=True)["isError"], True
         )

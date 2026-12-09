@@ -240,7 +240,9 @@ run shows it puts into the raw knowledge, through a tool of lpexpert's, and the 
 written from the raw knowledge by the review. The raw knowledge is uncensored on purpose: an
 entry may name the CVE, the runs that showed it and what the exploit did, for it is read by
 the agents of that CVE alone and by the review. Every entry says who wrote it — the role, the
-CVE, the branch and the round —, so that the review finds the runs behind it. A change to a
+CVE, the branch, the round — and where its facts belong, by the kernel release, the Android
+image and the machine of its case, so that the review finds the runs behind it and the three
+directories to write into. A change to a
 document of the knowledge is a proposal: the agent reads the document as it is and sends a
 diff, and the diff is kept with the document it was made from and changes nothing until the
 review applies it. An agent reads the raw entries of its CVE, whoever of the three roles wrote
@@ -344,6 +346,6 @@ what the device proved, and what the evaluator and the reflection decided. A CVE
 left alone until it is named explicitly; one with rounds but no record is taken up again.
 
 The raw knowledge is in the same file. A row per entry says who recorded it, for which CVE and
-round, and what the review made of it; the text of the entry is dropped once reviewed. A row
-per pass of the review says which session ran it and which entries it took, and a pass is gone
-on with in the session of the one before it.
+round, on which kernel release, image and machine, and what the review made of it; the text of
+the entry is dropped once reviewed. A row per pass of the review says which session ran it and
+which entries it took, and a pass is gone on with in the session of the one before it.
