@@ -1,5 +1,5 @@
-"""The SQLite database: CVE records, GKI releases, verdicts, LPE assessments, and what the ACK
-history holds."""
+"""The SQLite database: CVE records, GKI releases, verdicts, LPE assessments, what the ACK
+history holds, and the raw knowledge."""
 
 import json
 import sqlite3
@@ -9,6 +9,8 @@ from dataclasses import asdict, dataclass
 from os import PathLike
 from pathlib import Path
 from typing import Literal, cast
+
+from .knowledge import RAW, Raw
 
 type Status = Literal["affected", "not_affected", "uncertain"]
 type Reason = Literal["fixed", "not_introduced", "config_disabled", "not_arm64", "other"]
@@ -183,8 +185,6 @@ class Round:
     session_id: str | None
     evaluated: Evaluation | None
     verdict_note: str
-    # The idea documents the evaluator added to the exploit knowledge, by their names there.
-    ideas: tuple[str, ...]
     reflected: Reflection | None
     reflection_note: str
     shell_runs: int = 0
@@ -206,7 +206,7 @@ class ReportRow:
     exploit: ExploitStatus | None
 
 
-SCHEMA = """
+_TABLES = """
 CREATE TABLE IF NOT EXISTS cve (
     id TEXT PRIMARY KEY,
     rejected INTEGER NOT NULL,
@@ -299,7 +299,6 @@ CREATE TABLE IF NOT EXISTS exploit_round (
     session_id TEXT,
     evaluated TEXT,
     verdict_note TEXT NOT NULL,
-    ideas TEXT NOT NULL,
     reflected TEXT,
     reflection_note TEXT NOT NULL,
     shell_runs INTEGER NOT NULL DEFAULT 0,
@@ -317,6 +316,8 @@ CREATE TABLE IF NOT EXISTS sync (
     value TEXT NOT NULL
 );
 """
+# With the raw knowledge: what agents at work recorded, and the passes of the review.
+SCHEMA = _TABLES + RAW
 
 _CVE_COLUMNS = "id, rejected, title, description, fixes, files, message_id, date, digest"
 _TRIAGE_COLUMNS = "status, reason, confidence, summary, evidence"
@@ -423,7 +424,7 @@ _EXPLOIT = (
 )
 _ROUND = (
     "cve_id, branch, round, starts, closed, claimed, proved, runs, word, session_id,"
-    " evaluated, verdict_note, ideas, reflected, reflection_note, shell_runs, shell"
+    " evaluated, verdict_note, reflected, reflection_note, shell_runs, shell"
 )
 
 
@@ -476,7 +477,6 @@ def _values(record: Round) -> tuple[object, ...]:
         record.session_id,
         record.evaluated,
         record.verdict_note,
-        _json(list(record.ideas)),
         record.reflected,
         record.reflection_note,
         record.shell_runs,
@@ -498,7 +498,6 @@ def _round(row: tuple[object, ...]) -> Round:
         session,
         evaluated,
         verdict_note,
-        ideas,
         reflected,
         reflection_note,
         shell_runs,
@@ -517,7 +516,6 @@ def _round(row: tuple[object, ...]) -> Round:
         cast(str | None, session),
         cast(Evaluation | None, evaluated),
         cast(str, verdict_note),
-        tuple(cast(list[str], json.loads(cast(str, ideas)))),
         cast(Reflection | None, reflected),
         cast(str, reflection_note),
         int(cast(int, shell_runs)),
@@ -554,7 +552,7 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 
 
 def number(tag: str) -> int:
@@ -565,6 +563,9 @@ def number(tag: str) -> int:
 class Store:
     def __init__(self, path: str | PathLike[str]) -> None:
         self.path = Path(path)
+        # The raw knowledge is reached through the same file, by lpexpert and by the server of
+        # every agent.
+        self.raw = Raw(self.path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)
@@ -824,12 +825,12 @@ class Store:
         with self._connect() as db:
             db.execute(
                 "INSERT INTO exploit_round (cve_id, branch, round, starts, closed, runs, word,"
-                " verdict_note, ideas, reflection_note)"
-                " VALUES (?, ?, ?, 1, 0, 0, '', '', '[]', '') "
+                " verdict_note, reflection_note)"
+                " VALUES (?, ?, ?, 1, 0, 0, '', '', '') "
                 "ON CONFLICT(cve_id, branch, round) DO UPDATE SET starts = starts + 1,"
                 " closed = 0, claimed = NULL, proved = NULL, runs = 0, shell_runs = 0,"
                 " shell = NULL, word = '',"
-                " session_id = NULL, evaluated = NULL, verdict_note = '', ideas = '[]',"
+                " session_id = NULL, evaluated = NULL, verdict_note = '',"
                 " reflected = NULL, reflection_note = ''",
                 (cve_id, branch, number),
             )

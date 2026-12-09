@@ -57,9 +57,15 @@ class Device(Protocol):
     the shell user, for development, and judges that too, though it proves nothing.
     ``types`` is where the kernel's types are listed, once the device has booted.
 
+    ``image`` is the Android image as the knowledge names it, a directory under
+    `knowledge/android/`.
+
     ``run`` may be called from several threads at once: each call gets the device to itself,
     starting from a clean state.
     """
+
+    @property
+    def image(self) -> str: ...
 
     def describe(self) -> str: ...
     def boot(self) -> None: ...

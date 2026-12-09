@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import btf, disk
 from .gki import Release
-from .cuttlefish import Hub, Image
+from .cuttlefish import BUILD, Hub, Image
 from .device import (
     ESCAPED_TOKEN,
     ROOT_TOKEN,
@@ -592,6 +592,10 @@ class QemuDevice:
         self._process: subprocess.Popen[bytes] | None = None
         self._hub: Hub | None = None
         self._running = threading.Lock()
+
+    @property
+    def image(self) -> str:
+        return f"{BUILD}-{self.splice.image.build}"
 
     def describe(self) -> str:
         return f"{self.splice.image} on GKI release {self.splice.tag}"

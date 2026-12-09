@@ -67,6 +67,15 @@ memory = 4096
 # by ACK branch. A branch that is not named here has no device and gets no exploit.
 images = { "android17-6.18-2026-09" = 17087704, "android16-6.12-2025-09" = 15581820 }
 
+[knowledge]
+# The machine the knowledge is kept for: a directory under `knowledge/device/`. What the GKI
+# kernel of a release fixes is kept under `knowledge/kernel/<release>/` and what the Android
+# image fixes under `knowledge/android/<image>/`, whatever this is.
+device = "emulator/lpexpert"
+# After this many documents of the knowledge are made or revised, the review reads them again
+# whole.
+check = 10
+
 [exploit]
 # The rounds an exploit agent gets for a CVE on a branch, and how often the agent of a step
 # (a round, an evaluation, a reflection) is started from scratch when it fails. A step has no

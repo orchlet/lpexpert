@@ -10,6 +10,7 @@ from .analysis import AnalysisSettings
 from .claude import ClaudeSettings
 from .exploit import ExploitSettings
 from .kernel import KernelSettings
+from .knowledge import KnowledgeSettings
 from .lore import LoreSettings
 from .qemu import DeviceSettings
 
@@ -23,6 +24,7 @@ class Config(BaseModel):
     lore: LoreSettings = LoreSettings()
     analysis: AnalysisSettings = AnalysisSettings()
     exploit: ExploitSettings = ExploitSettings()
+    knowledge: KnowledgeSettings = KnowledgeSettings()
     device: DeviceSettings = DeviceSettings()
 
 

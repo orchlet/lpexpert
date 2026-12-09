@@ -15,13 +15,15 @@ from orchlet.models import AgentRequest
 from orchlet.runners import CancellationToken
 
 from lpexpert import claude
+from lpexpert.store import Store
 from lpexpert.claude import (
     SANDBOX,
     STREAM_FILTER,
     ClaudeBackend,
     ClaudeSettings,
-    knowing,
+    curating,
     lent,
+    recording,
     searching,
     unrestricted,
     without_shell,
@@ -199,38 +201,67 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(rule.startswith("Bash(") for rule in allowed), allowed)
         self.assertTrue(any(rule.startswith("Edit(") for rule in allowed), allowed)
 
-    def test_an_agent_that_may_revise_the_knowledge_gets_lpexpert_s_server_and_its_two_tools(
-        self,
-    ):
-        settings = knowing(ClaudeSettings(), "devices/b1_r2", "exploit")
+    def test_an_agent_at_work_and_the_review_get_lpexpert_s_server_and_their_tools(self):
+        store, author = Path("/data/lpexpert.db"), Path("/data/review/b1.json")
+        settings = recording(ClaudeSettings(), store, author)
         command = ClaudeBackend(settings, executable=self.executable).command("s", resume=False)
         servers = json.loads(option(command, "--mcp-config"))["mcpServers"]
+        served = [str(Path(claude.__file__).with_name("knowledge.py")), "--store", str(store)]
         self.assertEqual(
             servers,
             {
                 "knowledge": {
                     "type": "stdio",
                     "command": sys.executable,
-                    "args": [
-                        "-I",
-                        str(Path(claude.__file__).with_name("knowledge.py")),
-                        "--write",
-                        "devices/b1_r2",
-                        "--write",
-                        "exploit",
-                    ],
+                    "args": ["-I", *served, "--author", str(author)],
                 }
             },
         )
         allowed = command[command.index("--allowedTools") + 1 :]
-        self.assertEqual(allowed.count("mcp__knowledge__read"), 1)
-        self.assertEqual(allowed.count("mcp__knowledge__revise"), 1)
+        self.assertEqual(
+            [rule for rule in allowed if rule.startswith("mcp__knowledge__")],
+            [
+                "mcp__knowledge__read",
+                "mcp__knowledge__record",
+                "mcp__knowledge__revise",
+                "mcp__knowledge__entries",
+                "mcp__knowledge__entry",
+                "mcp__knowledge__amend",
+            ],
+        )
+        # The review writes the knowledge, and reads what was recorded.
+        review = ClaudeBackend(
+            curating(ClaudeSettings(), store), executable=self.executable
+        ).command("s", resume=False)
+        self.assertEqual(
+            json.loads(option(review, "--mcp-config"))["mcpServers"]["knowledge"]["args"],
+            ["-I", *served, "--review"],
+        )
+        self.assertEqual(
+            [
+                rule
+                for rule in review[review.index("--allowedTools") + 1 :]
+                if rule.startswith("mcp__knowledge__")
+            ],
+            [
+                "mcp__knowledge__read",
+                "mcp__knowledge__revise",
+                "mcp__knowledge__remove",
+                "mcp__knowledge__entry",
+            ],
+        )
         plain = ClaudeBackend(ClaudeSettings(), executable=self.executable)
         self.assertNotIn("--mcp-config", plain.command("s", resume=False))
 
     def test_the_server_of_the_command_answers_over_its_streams(self):
-        """The command is what the CLI runs; the server is asked as the CLI asks it."""
-        settings = knowing(ClaudeSettings(), "devices/b1_r2")
+        """The command is what the CLI runs; the server is asked as the CLI asks it, from the
+        directory the agent works in."""
+        store = Store(self.root / "lpexpert.db")
+        author = self.root / "b1.json"
+        author.write_text(
+            json.dumps({"role": "evaluator", "cve_id": "CVE-2026-5", "branch": "b1", "round": 1})
+        )
+        settings = recording(ClaudeSettings(), store.path, author)
         backend = ClaudeBackend(settings, executable=self.executable)
         server = json.loads(option(backend.command("s", resume=False), "--mcp-config"))[
             "mcpServers"
@@ -250,23 +281,47 @@ class ClaudeBackendTests(unittest.IsolatedAsyncioTestCase):
                 "method": "tools/call",
                 "params": {"name": "read", "arguments": {"path": "exploit/index.md"}},
             },
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "record",
+                    "arguments": {
+                        "subject": "What an app reads",
+                        "text": "Run 1 read `/proc/self/status`.",
+                        "layer": "android",
+                    },
+                },
+            },
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "entries"}},
         ]
         run = subprocess.run(
             [server["command"], *server["args"]],
             input="".join(json.dumps(request) + "\n" for request in requests),
             text=True,
             capture_output=True,
+            cwd=self.root,
             timeout=120,
             check=False,
         )
         replies = [json.loads(line) for line in run.stdout.splitlines()]
-        self.assertEqual([reply["id"] for reply in replies], [0, 1, 2])
+        self.assertEqual([reply["id"] for reply in replies], [0, 1, 2, 3, 4])
         self.assertEqual(
-            [tool["name"] for tool in replies[1]["result"]["tools"]], ["read", "revise"]
+            [tool["name"] for tool in replies[1]["result"]["tools"]],
+            ["read", "record", "revise", "entries", "entry", "amend"],
         )
-        text = replies[2]["result"]["content"][0]["text"]
-        self.assertTrue(text.startswith("hash: "), text[:80])
-        self.assertIn("# The exploit knowledge", text)
+        read = replies[2]["result"]["content"][0]["text"]
+        self.assertTrue(read.startswith("hash: "), read[:80])
+        self.assertIn("# The exploit knowledge", read)
+        self.assertEqual(replies[3]["result"]["content"][0]["text"], "Entry 1 is recorded.")
+        self.assertIn(
+            "Entry 1, open: the evaluator of CVE-2026-5 on b1, round 1",
+            replies[4]["result"]["content"][0]["text"],
+        )
+        self.assertEqual(
+            [entry.author.role for entry in store.raw.entries("CVE-2026-5", "b1")], ["evaluator"]
+        )
 
     def test_an_agent_whose_shell_is_free_gets_the_bare_rule_and_keeps_the_sandbox(self):
         settings = lent(unrestricted(ClaudeSettings()), Path("/host/toolchain"))

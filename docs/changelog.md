@@ -4,11 +4,18 @@ Newest first.
 
 ## 2026-12-09
 
-- A plan, agreed with the user and not built: the knowledge in three layers
-  (`kernel/<release>/`, `android/<image>/`, `device/<name>/`), recorded by the agents at work
-  as raw entries through a tool and written by one review whose session is reused, the entries
-  cleared once reviewed, and a second look by the same review after a number of documents
-  changed and at the end of a run. In `docs/arch.md` and at the top of `docs/implementation.md`.
+- The knowledge in three layers, recorded and reviewed. `knowledge/kernel/<release>/`,
+  `android/<image>/` and `device/<name>/` (`[knowledge] device`, `emulator/lpexpert` by
+  default) take the place of `knowledge/devices/<release>/`. An agent at work writes no
+  document: it records what a run showed as an entry of the raw knowledge (`record`, kept in
+  the store) and proposes a change to a document with `revise`; it reads and amends the
+  entries of its CVE alone. One review, with a session it goes on with, takes the queue once
+  a round is judged, writes the knowledge through `revise` and `remove`, and the entries leave
+  the raw knowledge. After `[knowledge] check` documents changed, and when the work runs out,
+  it reads again what it wrote. Schema 7: `knowledge_entry` and `knowledge_review`;
+  `exploit_round` loses `ideas`; `exploit.ideas` names the documents the entries of a case
+  went into. The documents under `knowledge/devices/` are sorted into the layers by hand, in
+  the commit that follows.
 - What the agent and the evaluator of CVE-2026-43499 on android16-6.12-2025-09 (r35) left in
   the knowledge: two new ways of exploiting (`a-stale-pi-blocked-on-walked-by-a-change-of-policy.md`:
   a thread whose `pi_blocked_on` still names a waiter of a dead frame of its own is walked by a

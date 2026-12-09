@@ -200,11 +200,6 @@ session of its own:
    writes a feedback document, and a new exploit agent starts the next round from the
    exploit and the documents of the rounds before.
 
-> **The plan of 2026-12-09, agreed with the user and not built.** The next paragraph and the
-> part on the knowledge below describe what is to replace the knowledge by device that there
-> is today, `knowledge/devices/<release>/`, which the agents of a CVE write themselves through
-> a tool.
-
 None of the three writes the knowledge. Each records what a run showed, and what it would
 change in the knowledge, in the raw knowledge of its CVE; when the round is judged, the
 review, one agent for the whole project, writes the knowledge from what the rounds recorded.
@@ -259,10 +254,10 @@ belongs to, merges it with what is held, rewrites it in the knowledge's form, an
 through the same tool and under the same check as every write of the knowledge. For every
 entry it says what it came to: the documents it went into, or why it was dropped. An entry
 leaves the raw knowledge once reviewed, so that nothing piles up; what stays is a line in the
-store saying who recorded it and what it became. The review also looks again at what it wrote:
-after a configured number of documents have been made or revised, and once more before
-lpexpert exits when the work runs out, it reads whole every document changed since the last
-look and corrects it.
+store saying who recorded it and what it became. A pass that fails costs the case nothing:
+its entries wait for the next. The review also looks again at what it wrote: after a
+configured number of documents have been made or revised, and once more when the work runs
+out, it reads whole every document changed since the last look and corrects it.
 
 A document of the knowledge is about its subject and nothing else, and that holds of every
 layer alike. It is written for an agent that works on another bug, on another run, and
@@ -272,10 +267,10 @@ produced it: no run, round or session, no stage of an exploit, no count of attem
 with what, and what it came to, in a way another agent can repeat: "a thread that execs parks
 for 100 to 420 ms while three passes of `mprotect` over 16384 VMAs hold the write lock", not
 "runs 7 to 27 held the lock 197-424 ms". What one bug's exploit did step by step, how its
-primitives were chained, and what came of trying, belongs to that CVE's notes and its raw
-entries, which go with its materials and are read by the agents of that CVE alone, on
-whichever branch it is taken up. When a way of exploiting is general, it is a document of
-`knowledge/exploit/`, told so far as the idea goes.
+primitives were chained, and what came of trying, belongs to that CVE's notes and to its
+entries of the raw knowledge, which only the agents of that CVE read, on whichever branch it
+is taken up. When a way of exploiting is general, it is a document of `knowledge/exploit/`,
+told so far as the idea goes.
 
 The same CVE is taken up on one branch after another, and the later work does not begin
 where the first did. When the work on a CVE has ended on another branch, every agent of its

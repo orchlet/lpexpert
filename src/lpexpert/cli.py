@@ -17,7 +17,8 @@ from rich.text import Text
 from . import analysis, exploit, lore, qemu
 from .claude import (
     ClaudeBackend,
-    knowing,
+    curating,
+    recording,
     searching,
     unrestricted,
     without_shell,
@@ -57,16 +58,18 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
 def backend(config: Config) -> Callable[..., ClaudeBackend]:
     """The agent backend for a worktree; given directories in it, one that may also write
     there; without ``shell`` one without the read-only git commands; with ``web`` one that may
-    also search it; with ``knows``, the areas of the knowledge it may revise; with ``free``,
-    one whose shell refuses nothing inside the sandbox; with ``lent``, directories of the
-    host's that it may read and not change."""
+    also search it; with ``author``, one that records entries of the raw knowledge as the agent
+    the file names; with ``review``, the review, which alone writes the knowledge; with
+    ``free``, one whose shell refuses nothing inside the sandbox; with ``lent``, directories of
+    the host's that it may read and not change."""
 
     def built(
         worktree: Path,
         *directories: Path,
         shell: bool = True,
         web: bool = False,
-        knows: Sequence[str] = (),
+        author: Path | None = None,
+        review: bool = False,
         free: bool = False,
         lent: Sequence[Path] = (),
     ) -> ClaudeBackend:
@@ -77,8 +80,10 @@ def backend(config: Config) -> Callable[..., ClaudeBackend]:
             settings = writing(settings, *directories)
         if web:
             settings = searching(settings)
-        if knows:
-            settings = knowing(settings, *knows)
+        if author is not None:
+            settings = recording(settings, config.data_dir / "lpexpert.db", author)
+        if review:
+            settings = curating(settings, config.data_dir / "lpexpert.db")
         if free:
             settings = unrestricted(settings)
         for directory in lent:
@@ -303,7 +308,7 @@ def show(store: Store, cve: str, branches: Sequence[str]) -> None:
                 console.print(f"  Materials: {tried.materials}", markup=False)
             if tried.ideas:
                 console.print(
-                    f"  Ideas added to the exploit knowledge: {', '.join(tried.ideas)}",
+                    f"  Ways added to the exploit knowledge: {', '.join(tried.ideas)}",
                     markup=False,
                 )
 
@@ -389,6 +394,8 @@ def try_exploits(
         store=store,
         trees=trees,
         materials=config.data_dir / "exploits",
+        desk=config.data_dir / exploit.DESK,
+        knowledge_settings=config.knowledge,
         cves=cves,
         limit=limit,
     )

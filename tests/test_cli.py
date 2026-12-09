@@ -230,7 +230,7 @@ class CliTests(unittest.TestCase):
             "Round 2: the agent claimed root (started 2 times); a run proved root, in 4 runs;"
             " the evaluator believes the success: Run 4 printed the root secret.",
             f"Materials: {materials}",
-            "Ideas added to the exploit knowledge: cross-cache.md",
+            "Ways added to the exploit knowledge: cross-cache.md",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, shown)

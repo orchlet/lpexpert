@@ -6,6 +6,7 @@ import sys
 import uuid
 from dataclasses import replace
 from os import PathLike
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -15,6 +16,8 @@ from orchlet.errors import BackendError, ConfigurationError
 from orchlet.models import AgentReply, AgentRequest
 from orchlet.runners import CancellationToken
 from pydantic import BaseModel, ConfigDict, StrictBool
+
+from .knowledge import AT_WORK, OF_REVIEW
 
 type PermissionMode = Literal[
     "acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"
@@ -85,8 +88,11 @@ class ClaudeSettings(BaseModel):
 
 # The CLI's own tools for the web. They are refused unless a rule lets them through.
 WEB = ("WebSearch", "WebFetch")
-# The two tools of the knowledge server, as the CLI names an MCP tool: of the server, then of it.
-KNOWLEDGE_TOOLS = ("mcp__knowledge__read", "mcp__knowledge__revise")
+
+
+def _named(tools: Sequence[dict[str, Any]]) -> tuple[str, ...]:
+    """The tools of the knowledge server, as the CLI names an MCP tool: of the server, then of it."""
+    return tuple(f"mcp__knowledge__{tool['name']}" for tool in tools)
 
 
 def searching(settings: ClaudeSettings) -> ClaudeSettings:
@@ -165,23 +171,35 @@ def lent(settings: ClaudeSettings, directory: Path) -> ClaudeSettings:
     )
 
 
-def knowing(settings: ClaudeSettings, *areas: str) -> ClaudeSettings:
-    """The settings of an agent that may also read the project's knowledge as it is and revise
-    what lies under ``areas`` of it, with the two tools of lpexpert's MCP server ``knowledge``.
-    The server is the module's own file, run in isolated mode: it starts in the agent's
-    working directory, where the agent may have put a module of its own, and it needs nothing
-    of the package."""
+def _served(settings: ClaudeSettings, store: Path, *whose: str) -> ClaudeSettings:
+    """The settings of an agent with lpexpert's MCP server ``knowledge``, started as the
+    module's own file, in isolated mode: it starts in the agent's working directory, where the
+    agent may have put a module of its own, and it needs nothing of the package. ``whose`` says
+    whose server it is: ``--author`` with the file naming the agent, or ``--review``."""
     args = (
         "-I",
         str(Path(__file__).with_name("knowledge.py")),
-        *(part for area in areas for part in ("--write", area)),
+        "--store",
+        str(store),
+        *whose,
     )
     server = McpServer(name="knowledge", command=sys.executable, args=args)
-    return settings.model_copy(
-        update={
-            "mcp": (*settings.mcp, server),
-            "allowed_tools": (*settings.allowed_tools, *KNOWLEDGE_TOOLS),
-        }
+    return settings.model_copy(update={"mcp": (*settings.mcp, server)})
+
+
+def recording(settings: ClaudeSettings, store: Path, author: Path) -> ClaudeSettings:
+    """The settings of an agent at work: it reads the project's knowledge as it is, records
+    entries of the raw knowledge, and proposes changes to documents, with the tools of the
+    server ``knowledge``; ``author`` is the file saying whose entries they are."""
+    return _served(settings, store, "--author", str(author)).model_copy(
+        update={"allowed_tools": (*settings.allowed_tools, *_named(AT_WORK))}
+    )
+
+
+def curating(settings: ClaudeSettings, store: Path) -> ClaudeSettings:
+    """The settings of the review, which alone writes the knowledge, through the same server."""
+    return _served(settings, store, "--review").model_copy(
+        update={"allowed_tools": (*settings.allowed_tools, *_named(OF_REVIEW))}
     )
 
 
