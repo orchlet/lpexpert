@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2026-12-09
+
+- What the agent and the evaluator of CVE-2026-64560 on android16-6.12-2025-09 (r38) left in
+  the knowledge: a new way of exploiting (`a-frame-held-from-user-mode.md`: where no call
+  waits with bytes at the place of a dead stack object, a call that returns lays them and the
+  thread spins until another thread, having read its count of involuntary switches, makes the
+  walk), six documents of the device (the race of a pid lookup against a sighand lock won once
+  in about 5,400 attempts; where the frames of two calls lie; what the test bed costs; a cred
+  by `capset()`; what a thread with `fsuid` 0 reads; the context of the shell domain once
+  permissive), and revisions of four documents of the exploit knowledge with a correction (a
+  6.12 tree has no file of `randomize_kstack_offset` under `/proc/sys/kernel`). The setting of
+  the race lost the parts that were one exploit's.
+
 ## 2026-12-08
 
 - What the agent and the evaluator of CVE-2026-98260 on android16-6.12-2025-09 (r39) left in
