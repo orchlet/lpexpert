@@ -2,6 +2,191 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## The knowledge in three layers, recorded and reviewed
+
+The plan of 2026-12-09, agreed with the user and not built. When it is built it replaces
+**The knowledge** under *Exploit*, with what that bullet says of `ideas`, of `publish` and of
+who may write where. It is not built while a pair runs, since agents read
+`knowledge/devices/<release>/` and write there through `revise`.
+
+- **The three layers.** `<root>/knowledge/` stays in the repository, in git.
+
+  | Under `knowledge/` | What | Written by |
+  | --- | --- | --- |
+  | `exploit/<idea>.md` | One general, reusable way of exploiting ACK kernels: the idea, what it needs from a kernel, how to recognize a bug it applies to, its pitfalls | By hand, or by the review |
+  | `exploit/index.md` | What each document holds and in which order to read them | By hand; the tool appends a line when the review makes a document |
+  | `kernel/<release>/<subject>.md` | What running code showed about the GKI kernel of one release: its code paths, its configuration, its layout | By hand, or by the review |
+  | `android/<image>/<subject>.md` | What running code showed about one Android image: its policy, what it lets a domain read and call, what it ships | The same |
+  | `device/<name>/<subject>.md` | What running code showed about one machine: for the emulator, how long things take there, how often a race is won there, what the test bed gives away | The same |
+
+  A release is named by its tag. An image is named by its target and its build,
+  `aosp_cf_arm64_only_phone-userdebug-15581820`, the two that `[device] images` gives a
+  branch. The device is `[knowledge] device`.
+- **Which layer a fact belongs to.** A fact is of the kernel when the kernel's code,
+  configuration or layout fixes it, so that it would be the same in any Android image on that
+  kernel: a code path, an option of the configuration, the offset of a member, an address as
+  the symbol table has it. It is of the image when what the image ships or enforces fixes it:
+  the policy and what it lets a domain do, the filter of an app, the files and programs it
+  has, what runs in its first seconds. It is of the device when the machine fixes it: a time
+  measured on the emulator, how often a race is won there, where the kernel sits in the
+  emulator's snapshot, the files the harness plants, what a run costs. A document has one
+  layer; the review splits one that mixes them.
+- **A fact stays where it was measured.** A fact measured on one release stays in the
+  directory of that release. Nothing is copied into the directory of another, since whether
+  it holds there is for a run there to say; a release changes little, so the prompt points
+  the agent at the others of its branch instead.
+- **What an agent is lent and told.** Every agent still finds the whole tree as `knowledge/`
+  in its working directory when it starts (`Knowledge.lend`). The section "# The knowledge"
+  of its prompt names the four directories of its case and says of each what it holds and
+  whether it holds anything yet; of the other directories under `kernel/` it says that they
+  are about other releases, mostly of this branch, that what was measured there mostly holds
+  here, and that whatever the agent leans on is checked in a run. `Knowledge.tell` takes the
+  case in the place of the tag.
+- **What is sorted by hand.** The 72 documents under `knowledge/devices/`, in six releases,
+  are sorted into the three layers by hand, in a commit of their own before the first run on
+  the new code: each is read whole and split where it mixes the layers.
+- **The raw knowledge.** An agent at work records, and changes nothing in the knowledge. The
+  raw knowledge is in the store: a row per entry in `knowledge_entry`, with who wrote it (the
+  role, the CVE, the branch, the round), when, the subject, the text, and the layer its author
+  took it for, which is a hint and the review's to decide. It is in the store and not in
+  files, because it is to be gone once reviewed: nothing is left to delete.
+  An entry is `open` while the step that wrote it is at work and is `queued` when that step
+  ends, so that nothing is reviewed, and nothing dropped, under the hand of the agent writing
+  it; what is still open when the case ends is queued then, since no agent of that case is at
+  work.
+- **The tool of an agent at work.** The MCP server `knowledge` is started for each of the
+  three with whose it is: `python -I knowledge.py --who <role> --case <CVE> <branch>
+  --round <N>`. Its tools:
+  - `read(path)`: a document as it is, with the hash of its content. As now.
+  - `record(subject, text, layer)`: a new entry of the case.
+  - `revise(hash, diff)`: a proposal. The diff is placed against the document as it is, as
+    `revise` places it now, and is refused as now when its lines are not found or the hash is
+    stale. What it comes to is kept as an entry with the document, the hash and the diff. The
+    document is not changed. `new` as the hash is refused: what the knowledge lacks is an
+    entry.
+  - `entries()`: the entries of the case, the three roles' alike, each with its subject, its
+    author, its state and the review's note where it has one; `entry(id)`: one in full, a
+    proposal with the document as it is.
+  - `amend(id, text)`: a new text for an entry of the case. Who amended it, when, and the
+    diff from the text before are kept beside it, so that the review reads the last text and
+    knows who made it that.
+  A call that names the entry of another case is refused, on another branch of the same CVE
+  too. The boundary is the tool's: the store and the materials of every case lie in the
+  directories above the working directory, which the sandbox shows to the shell of the agent
+  that writes; there the rule of the prompt holds, as it holds now for the exploit of another
+  CVE.
+- **The review.** One agent for the whole project, a fourth backend of the exploit stage.
+  - **When a pass runs.** After a round is judged: after the evaluation when that ends the
+    work, after the reflection otherwise, and after the last round when it has no reflection.
+    Only when the queue has an entry. The pass takes the entries queued when it began; one
+    queued during it waits for the next.
+  - **One at a time.** The process holds `flock` on `<data_dir>/knowledge-review/` from
+    reading the queue to the last word's being taken down, and reads the session to go on
+    with after it has the lock. Its state is in the store and its lock is on a directory, so
+    it runs the same in whatever process starts it.
+  - **Its session.** `knowledge_review` has a row per pass with the session that ran it, and
+    a pass goes on with the session of the last. A pass whose turn failed is handled as any
+    agent's step is: asked again in the same session, started from scratch after two failures
+    in a row, at most `attempts` times. A pass that fails leaves its entries queued, is
+    logged, and costs the case nothing.
+  - **Where it works.** `<data_dir>/knowledge-review/`: a copy of the knowledge, made anew at
+    every pass, and its document `review-<pass>.md`. The materials (`<data_dir>/exploits/`)
+    and the kernel trees (`<data_dir>/ack/`) are lent to it read-only. It has no shell and it
+    has the web. It works in a directory of its own and not in the worktree of the case, as
+    the other two reviewers do: the CLI keeps the sessions of a directory apart, under a name
+    made of it, so in a worktree there would be one session to a branch and none to go on
+    with.
+  - **Its server.** The same server with `--review`: `read`, `revise`, `remove`, `entries` and
+    `entry`, for every case. `revise` writes the knowledge there and nowhere else, and with
+    `new` as the hash it makes a document under any layer; one made under `exploit/` gets its
+    line in the index, as `publish` gave it. `remove(path)` takes a document out of the tree,
+    and its line out of the index: two documents merged into one leave one behind.
+  - **What it is told.** The rule of the knowledge and the three layers. The entries of the
+    pass, each with its author and where the runs behind it lie
+    (`<data_dir>/exploits/<CVE>/<branch>/round-N/`: `RUNS.md`, `WORK.md`, `EVALUATION.md`,
+    `REFLECTION.md`). For each entry: read the runs; decide the layer and the document, one
+    that exists or one to make; merge it with what is held; write it in the knowledge's form
+    with `revise`. Where it is not written, say why: the runs do not show it, the knowledge
+    holds it already, or it tells the steps of one exploit. A way of exploiting is written for
+    a success an evaluator believed alone, and so far as the idea goes.
+  - **Its last word.** `{"entries": {"<id>": {"outcome": "written | dropped", "documents":
+    ["<path>", ...], "note": "a sentence"}}, "summary": "..."}`. lpexpert hashes every
+    document before and after a pass; a document named by an entry written has to have been
+    made or changed in the pass, and a document changed that no entry names is logged. A last
+    word that lacks an entry of the pass, or names a document not changed, gets the same
+    session back with what is wrong, up to three times. After the last word every entry of the
+    pass loses its text and keeps its line: the author, the time, the outcome, the documents
+    and the note. One line is logged per entry.
+  - **What the case records.** `exploit.ideas`, which now names the documents an evaluator
+    published, names the documents under `exploit/` that entries of the case went into, and is
+    written when the case ends. The last word of the evaluator loses `ideas`;
+    `notes/round-N/ideas/` and `Knowledge.publish` go.
+  - **What is done by hand.** The knowledge is committed after a case, as now. The second look
+    takes the place of the reading by hand that followed every pair until now.
+- **The second look.** The review takes a second look at what it wrote. The documents made or
+  revised are known from the entries, since each entry processed says which it went into.
+  - **When.** As a pass is about to take the queue, `[knowledge] check` documents or more have
+    changed since the last look: the review first reads those, which are the documents of the
+    passes before, and then takes the queue. A document is never looked at in the pass that
+    wrote it. When `lpexpert exploit` runs out of work and anything changed since the last
+    look, a last pass looks at all of it, the documents of the last pass included.
+  - **What it does.** lpexpert names the documents in the order they changed. The review reads
+    each whole, with the note of each entry that went into it and the runs behind them, for
+    what work on one entry at a time does not see: a document that repeats itself or
+    contradicts itself, a section in the wrong layer, two documents holding the same thing, a
+    sentence that still tells the steps of one exploit, and a fact that the runs do not show.
+    It corrects with `revise`, and its last word is `{"documents": {"<path>": "unchanged |
+    revised", ...}, "summary": "..."}`; the hashes say whether a document said to be revised
+    was.
+  - **What it is worth.** It is the same agent looking at its own writing, which finds less
+    than another would. It is told to go by the runs and not by its memory of the entry, and
+    the look is taken in a later pass, with the queue of another round in between.
+- **What stays.** The gate (`knowledge._general`), where the review writes. The lock and the
+  compare-and-swap: one agent writes now, but a document edited by hand while a pass runs is
+  to lose cleanly and not to have one of the two versions overwritten without a word. The
+  rule of the prompts, in the prompt of the review too.
+- **The store**, schema 7. The one file is converted by hand as before, with a copy beside it.
+
+  | Table | One row per | Holds |
+  | --- | --- | --- |
+  | `knowledge_entry` | An entry or a proposal | `role`, `cve_id`, `branch`, `round`, `subject`, `layer`; `path`, `base`, `diff` for a proposal; `text`, `changes` (JSON: who amended it, when, and the diff), emptied at the last word; `state`, `review`, `outcome`, `documents` (JSON), `note`, `created_at`, `reviewed_at` |
+  | `knowledge_review` | A pass | `session_id`, `kind` (`review` or `look`), `entries` (JSON: the entries taken, or the documents looked at), `started_at`, `ended_at` |
+
+- **Settings.** A `[knowledge]` section, its class next to `lpexpert.knowledge`.
+
+  | Setting | Default | What |
+  | --- | --- | --- |
+  | `device` | `emulator/lpexpert` | The directory under `knowledge/device/` that is the case's |
+  | `check` | `10` | After this many documents made or revised, the review reads them again whole |
+
+- **The prompts.** Each of the three gets a section "# The raw knowledge" in the place of
+  "# Adding to the knowledge": record as you learn, and only what a run showed; say what was
+  measured, as what, with what, what it came to, and which runs showed it; the CVE and the
+  exploit are named as the entry needs, for it is read by the agents of this CVE and by the
+  review alone; read the entries of the case before you plan, and amend one that a run
+  showed wrong; a change to a document is a proposal, sent with `revise`. The evaluator
+  records a way of exploiting, with the layer `exploit`, when it believes the success and the
+  knowledge lacks it, and records what the runs showed of the kernel, the image and the
+  device whether it believes the success or not. The reflection records what the rounds
+  established.
+- **Tests**, from what an agent and the review can do:
+  - An entry recorded by the exploit agent is listed for the evaluator and the reflection of
+    the case, and is refused to a case of another CVE and to the same CVE on another branch.
+  - `revise` by an agent at work leaves the document as it was and keeps a proposal with the
+    hash and the diff; one with a stale hash or a hunk not found is refused.
+  - `amend` keeps who amended and what changed.
+  - The knowledge is written by the server of the review alone; a document it makes under
+    `exploit/` gets its line in the index; the gate refuses what it refuses now.
+  - After a round is judged, the pass is offered the queued entries of the case and none
+    other; its last word empties the entries and keeps their lines; one queued during the pass
+    waits; the next pass goes on with the same session; a pass that fails leaves the queue.
+  - The second look is offered the documents changed since the last one when they are `check`
+    or more, and never in the pass that wrote them; at the end everything changed is looked
+    at.
+  - `lpexpert.toml` keeps the defaults, `[knowledge]` included.
+- **In commits.** The layers, with the prompts and the setting; the documents sorted; the raw
+  knowledge, the tool and the review; the second look.
+
 ## Device and exploit
 
 Built on 2026-12-02, after a plan of the same day; what is measured here is from this machine
@@ -391,10 +576,12 @@ image on the kernel of a GKI release, in QEMU.
   report; the reflection says what of the earlier work is still worth trying here. Nothing
   of `earlier/` is for the knowledge: the rule of what a document of the knowledge names
   does not move.
-- **The knowledge.** `<root>/knowledge/` is part of the repository, in git, and is meant to
-  grow; `lpexpert.knowledge.Knowledge` is its door. Its first eleven documents were written by
-  hand on 2026-12-03 from four public Android exploits the user pointed at, which no agent is
-  told of: general ways only, with no CVE, no repository and no address in them.
+- **The knowledge.** *(What follows is as built. The section at the top of this document
+  plans its replacement, agreed on 2026-12-09 and not built.)* `<root>/knowledge/` is part of
+  the repository, in git, and is meant to grow; `lpexpert.knowledge.Knowledge` is its door.
+  Its first eleven documents were written by hand on 2026-12-03 from four public Android
+  exploits the user pointed at, which no agent is told of: general ways only, with no CVE, no
+  repository and no address in them.
 
   | Under `knowledge/` | What | Written by |
   | --- | --- | --- |

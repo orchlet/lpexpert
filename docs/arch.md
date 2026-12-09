@@ -48,6 +48,7 @@ the ones that do and prove it in an emulator.
 | GKI builds | Download the artifacts of an official release build |
 | Device | Boot Android on a GKI release in QEMU and run a program in it as an app |
 | Exploit | An agent per CVE with LPE potential, in a loop with the device |
+| Knowledge | The general ways of exploiting, and what runs showed of kernels, images, devices |
 | Results | One SQLite database for CVE records, verdicts, assessments, and exploits |
 | Configuration | `lpexpert.toml` for everything user-tunable |
 | Logging | Rich console output |
@@ -191,13 +192,22 @@ session of its own:
    for each run, and judges whether the success is real, by whether the privilege comes from
    the bug the CVE names, which another bug may serve. It is: the CVE is done, with the
    exploit and its documents; and if the exploit used a reusable idea that the exploit
-   knowledge does not hold yet, the evaluator writes a document of that idea.
+   knowledge does not hold yet, the evaluator records that idea for the review.
    It is not: the round goes to the reflection as a failure.
 3. **Reflect.** After a failure, another independent agent reads what the rounds left: what
    was done poorly, what was not explored, which ideas are worth trying. If it judges that
    the CVE cannot be exploited, the CVE is done with a document saying why. Otherwise it
    writes a feedback document, and a new exploit agent starts the next round from the
    exploit and the documents of the rounds before.
+
+> **The plan of 2026-12-09, agreed with the user and not built.** The next paragraph and the
+> part on the knowledge below describe what is to replace the knowledge by device that there
+> is today, `knowledge/devices/<release>/`, which the agents of a CVE write themselves through
+> a tool.
+
+None of the three writes the knowledge. Each records what a run showed, and what it would
+change in the knowledge, in the raw knowledge of its CVE; when the round is judged, the
+review, one agent for the whole project, writes the knowledge from what the rounds recorded.
 
 The exploit agent is started at most `rounds` times for a CVE on a branch. When that is used
 up without a success the CVE is failed, for now, and what every round left is gathered in
@@ -216,40 +226,56 @@ agent is started is the limit, and a round ends with its agent's last word.
 
 The knowledge of the project is kept in its repository, under `knowledge/`, and is meant to
 grow. `knowledge/exploit/` holds the general, reusable ways of exploiting ACK kernels, one
-markdown document to an idea and an index that says in which order to read them.
-`knowledge/devices/<release>/` holds what agents learned about one device by running code on
-it, one document to a subject. A device is named by its GKI release; what was learned on
-another release of the same branch, or on a device with the same Android image, mostly holds,
-so an agent reads those too and checks in a run what it leans on. Some documents are written
-by hand, from what public exploits show; some are written by agents: an evaluator that
-believes a success adds a document of an idea the knowledge lacks, told so far as the idea
-goes and no further, so that no document gives away the answer to a CVE. The prompt of every
-agent names the knowledge, and every agent reads it before it plans.
+markdown document to an idea and an index that says in which order to read them. What running
+code showed is kept in three layers, because three parts of a device change on their own.
+`knowledge/kernel/<release>/` holds what the GKI kernel of one release fixes: its code paths,
+its configuration, its layout. `knowledge/android/<image>/` holds what the Android image
+fixes: its policy, what it lets an app read and call, what it ships.
+`knowledge/device/<name>/` holds what the machine fixes that the two run on: for the
+emulator, how long things take there, how often a race is won there, and what the test bed
+gives away. The device is named in the configuration and is `emulator/lpexpert` by default;
+an image is named by its target and its build. A fact of the image is thus written once, for
+every kernel that runs in it, and one of the emulator is not taken for one of a phone. An
+agent is lent the whole tree and told the four directories of its case: what was measured on
+another release of its branch mostly holds on its own, and is checked in a run before it is
+leaned on. Some documents are written by hand, from what public exploits show.
 
-Agents read a copy and write through a tool. Each finds a copy of the knowledge in its
-working directory when it starts, and writes through one tool of lpexpert's, which takes the
-hash of a document as the agent last read it and a diff. The diff is applied only while the
-document still has that hash, and comparing the hash with writing the document is one step,
-which a lock of the operating system makes of it: every process that writes the knowledge
-takes it, the tool of any number of agents and lpexpert itself among them, and no process
-needs to know of any other. Two agents that revise one document at once therefore cannot lose
-one another's work: the one to come second is told that the document has changed, reads it
-again, and revises again. What an agent writes there is what runs showed about the device,
-and an evaluator also corrects what the work showed to be wrong; the steps from one bug to
-the secrets are the answer to its CVE and stay out.
+Agents record, and a review writes. An agent at work changes nothing in the knowledge. What a
+run shows it puts into the raw knowledge, through a tool of lpexpert's, and the knowledge is
+written from the raw knowledge by the review. The raw knowledge is uncensored on purpose: an
+entry may name the CVE, the runs that showed it and what the exploit did, for it is read by
+the agents of that CVE alone and by the review. Every entry says who wrote it — the role, the
+CVE, the branch and the round —, so that the review finds the runs behind it. A change to a
+document of the knowledge is a proposal: the agent reads the document as it is and sends a
+diff, and the diff is kept with the document it was made from and changes nothing until the
+review applies it. An agent reads the raw entries of its CVE, whoever of the three roles wrote
+them, and may amend one; an amendment says who made it and what it changed.
 
-A document of the knowledge is about its subject and nothing else, and that holds of the
-two areas alike. It is written for an agent that works on another bug, on another run, and
+The review is one agent for the whole project, and its session is reused, so that what it
+learned of the knowledge's form is not learned again at every pass. A pass runs when a round
+is judged: the entries the agents of the round left are put in its queue, and it takes them
+one by one. It reads the runs behind an entry, decides which layer and which document it
+belongs to, merges it with what is held, rewrites it in the knowledge's form, and writes it
+through the same tool and under the same check as every write of the knowledge. For every
+entry it says what it came to: the documents it went into, or why it was dropped. An entry
+leaves the raw knowledge once reviewed, so that nothing piles up; what stays is a line in the
+store saying who recorded it and what it became. The review also looks again at what it wrote:
+after a configured number of documents have been made or revised, and once more before
+lpexpert exits when the work runs out, it reads whole every document changed since the last
+look and corrects it.
+
+A document of the knowledge is about its subject and nothing else, and that holds of every
+layer alike. It is written for an agent that works on another bug, on another run, and
 reads as true whoever measures it again. So it names no CVE, and nothing of the work that
 produced it: no run, round or session, no stage of an exploit, no count of attempts, no
 "the exploit", "the victim" or "the spray". A measurement says what was measured, as what and
 with what, and what it came to, in a way another agent can repeat: "a thread that execs parks
 for 100 to 420 ms while three passes of `mprotect` over 16384 VMAs hold the write lock", not
 "runs 7 to 27 held the lock 197-424 ms". What one bug's exploit did step by step, how its
-primitives were chained, and what came of trying, belongs to that CVE's notes, which go with
-its materials and are read by the agents of that CVE alone, on whichever branch it is taken
-up. When a way of exploiting is general, it is a document of `knowledge/exploit/`, told so far
-as the idea goes.
+primitives were chained, and what came of trying, belongs to that CVE's notes and its raw
+entries, which go with its materials and are read by the agents of that CVE alone, on
+whichever branch it is taken up. When a way of exploiting is general, it is a document of
+`knowledge/exploit/`, told so far as the idea goes.
 
 The same CVE is taken up on one branch after another, and the later work does not begin
 where the first did. When the work on a CVE has ended on another branch, every agent of its
@@ -317,7 +343,12 @@ An exploit record belongs to the CVE and the branch and names the release the ex
 was tried on and how the work ended: `exploited` when an evaluator believed a success,
 `unexploitable` when a reflection judged that no round would help, `failed` when the rounds
 were used up. It says how many rounds and runs there were, the most a run proved, where the
-exploit and the materials of every round are, and which idea documents the evaluators added
-to the knowledge. A row per round says how often its agent was started, what it claimed, what
-the device proved, and what the evaluator and the reflection decided. A CVE with a record is
+exploit and the materials of every round are, and which documents of the exploit knowledge
+came out of its work. A row per round says how often its agent was started, what it claimed,
+what the device proved, and what the evaluator and the reflection decided. A CVE with a record is
 left alone until it is named explicitly; one with rounds but no record is taken up again.
+
+The raw knowledge is in the same file. A row per entry says who recorded it, for which CVE and
+round, and what the review made of it; the text of the entry is dropped once reviewed. A row
+per pass of the review says which session ran it and which entries it took, and a pass is gone
+on with in the session of the one before it.

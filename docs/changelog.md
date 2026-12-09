@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-09
 
+- A plan, agreed with the user and not built: the knowledge in three layers
+  (`kernel/<release>/`, `android/<image>/`, `device/<name>/`), recorded by the agents at work
+  as raw entries through a tool and written by one review whose session is reused, the entries
+  cleared once reviewed, and a second look by the same review after a number of documents
+  changed and at the end of a run. In `docs/arch.md` and at the top of `docs/implementation.md`.
 - What the agent and the evaluator of CVE-2026-43499 on android16-6.12-2025-09 (r35) left in
   the knowledge: two new ways of exploiting (`a-stale-pi-blocked-on-walked-by-a-change-of-policy.md`:
   a thread whose `pi_blocked_on` still names a waiter of a dead frame of its own is walked by a
