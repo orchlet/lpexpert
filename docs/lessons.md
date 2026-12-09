@@ -303,3 +303,27 @@
   word, which the pattern did not see. A sweep made for the rule, not for the pattern, found
   fifty-seven lines in eighteen documents. After a cleaning by hand, search for the rule's own
   words once more with a wider net than the check.
+- A daemon is three locks and a table before it is a loop. The queue is the truth, a lock
+  says who lives, and every change of a task's state is made on the state it is made from:
+  the command that hands in, the daemon and the process of a task each write their own states
+  and never overwrite another's. The exit of the daemon and the hand-in of a task are the one
+  pair that has to be under one lock, or a task is handed in just as the daemon finds nothing
+  to do.
+- A stand-in has to take the time it is given. The fake of a task's process answered a wait
+  of the grace at once, and the test that a process deaf to the interrupt is killed after the
+  grace passed in nine milliseconds; the fake slept for the time it was asked to wait, and
+  the rest of the daemon's timing was tried for what it was.
+- The next change of a window of the day has to lie in the future. Asked at six in the
+  evening when the quiet hours change next, the code answered with two in the afternoon of
+  the same day, a moment past: a task started after the hours would have been interrupted at
+  once and taken again, for ever. And a task that starts while the hours hold already is
+  interrupted at once, for the daemon looked a moment before. Both were found by a clock of
+  the test that stepped on the boundary.
+- A time with an offset does not compare with one without: the hours of the day of the quiet
+  hours are kept with their offset, and the clock they are compared with is moved to it, not
+  stripped of it. In a test module, a name from `datetime` is not the module `time`.
+- A lock taken in a test and never let go hangs the next test that takes it, with a single
+  thread asleep and nothing in the log: the test run stood for ten minutes. Let a lock go in
+  the test that takes it, and end a test with what it may have left: its tasks stopped, its
+  daemons gone.
+- `limit` is a word of SQL: a column so named is a syntax error wherever it is named.

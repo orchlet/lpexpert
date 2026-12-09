@@ -76,6 +76,12 @@ device = "emulator/lpexpert"
 # whole.
 check = 10
 
+[daemon]
+# The hours of each day in which no task runs, as tokens cost more then: when they begin and
+# when they end, each with its offset from UTC. The beginning may be the later, for hours over
+# midnight. Tasks run at any hour while this is left out.
+# quiet = ["14:00+08:00", "18:00+08:00"]
+
 [exploit]
 # The rounds an exploit agent gets for a CVE on a branch, and how often the agent of a step
 # (a round, an evaluation, a reflection) is started from scratch when it fails. A step has no

@@ -1,4 +1,4 @@
-"""The command line: bring the sources up to date, analyze what is open, report."""
+"""The command line: hand work to the daemon's queue and follow it, report."""
 
 import argparse
 import json
@@ -7,6 +7,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
+from datetime import datetime
 from pathlib import Path
 
 from orchlet.errors import OrchletError
@@ -14,7 +15,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from . import analysis, exploit, lore, qemu
+from . import analysis, daemon, exploit, lore, qemu
 from .claude import (
     ClaudeBackend,
     curating,
@@ -320,9 +321,17 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("-c", "--config", type=Path, default=Path("lpexpert.toml"))
     root.add_argument("-v", "--verbose", action="store_true", help="show every agent task")
     commands = root.add_subparsers(
-        dest="command", description="Without a command: update, then analyze."
+        dest="command",
+        description="Without a command: analyze what is open, in the daemon's queue.",
     )
     commands.add_parser("update", help="mirror the CVE list and the kernel trees")
+    commands.add_parser("tasks", help="list the tasks handed in, and say whether the daemon runs")
+    stopping = commands.add_parser("stop", help="stop tasks: those named, or every task not ended")
+    stopping.add_argument("id", type=int, nargs="*", metavar="N")
+    # The daemon and the process of a task are started by lpexpert alone.
+    commands.add_parser("daemon", help=argparse.SUPPRESS)
+    one = commands.add_parser("task", help=argparse.SUPPRESS)
+    one.add_argument("id", type=int, metavar="N")
     run = commands.add_parser("analyze", help="triage what is still open on every branch")
     run.add_argument(
         "--limit", type=positive, metavar="N", help="at most N CVEs per branch go to the agent"
@@ -360,6 +369,108 @@ def parser() -> argparse.ArgumentParser:
     one.add_argument("cve", metavar="ID")
     one.add_argument("--branch", action="append", metavar="NAME")
     return root
+
+
+def worked(config: Config, store: Store, task: daemon.Task) -> int:
+    """The work of one task, as the command that handed it in did it before there was a
+    daemon: bring the sources up to date, then the stage. Returns how many attempts
+    failed."""
+    trees = KernelTrees(config.data_dir / "ack", config.kernel, store)
+    update(config, store, trees)
+    work = try_exploits if task.stage == daemon.EXPLOIT else assess
+    return work(config, store, trees, task.cves, task.limit)
+
+
+def run_task(config: Config, id: int) -> int:
+    """Run the task the daemon started this process for, alone: one task runs at a time,
+    whatever became of the daemon."""
+    store = Store(config.data_dir / "lpexpert.db")
+    named = store.tasks.task(id)
+    assert named.state == daemon.RUNNING, f"task {id} is {named.state}, not running"
+    configure(named.verbose)
+    return daemon.perform(
+        store.tasks,
+        id,
+        daemon.place(config.data_dir) / daemon.RUNNER,
+        lambda: worked(config, store, named),
+    )
+
+
+def handed(
+    config: Config,
+    store: Store,
+    file: Path,
+    command: str,
+    cves: Sequence[str],
+    limit: int | None,
+    verbose: bool,
+) -> int:
+    """Put work in the daemon's queue, see to it that a daemon runs it, and show the task
+    until it ends."""
+    stage = daemon.EXPLOIT if command == "exploit" else daemon.ANALYZE
+    task, new = store.tasks.hand_in(stage, cves, limit, verbose)
+    if not new:
+        print(f"Handed in already, as task {task.id}.", file=sys.stderr)
+    where = daemon.place(config.data_dir)
+    try:
+        return daemon.follow(
+            store.tasks, task.id, where, lambda: daemon.ensure(where, daemon.detached(where, file))
+        )
+    except KeyboardInterrupt:
+        print(
+            f"\nThe task goes on in the daemon: `lpexpert stop {task.id}` stops it.",
+            file=sys.stderr,
+        )
+        return 130
+
+
+def _when(stamp: str | None) -> str:
+    """A moment the store keeps, as a column has room for it."""
+    return "" if stamp is None else f"{datetime.fromisoformat(stamp):%m-%d %H:%M} UTC"
+
+
+def listing(store: Store, where: Path) -> None:
+    """Say whether a daemon runs, and list the tasks: those not ended, then the last five
+    that ended."""
+    console = Console()
+    console.print("A daemon runs." if daemon.lives(where) else "No daemon runs.")
+    table = Table(box=None, pad_edge=False, show_edge=False)
+    table.add_column("ID", no_wrap=True, justify="right")
+    table.add_column("State", no_wrap=True)
+    table.add_column("Task")
+    table.add_column("Handed in", no_wrap=True)
+    table.add_column("Ended")
+    for task in (*store.tasks.unfinished(), *store.tasks.ended(5)):
+        ended = _when(task.ended_at)
+        if task.note:
+            # The first line of a note, as long as a line of the table has room for.
+            said = task.note.splitlines()[0]
+            said = said if len(said) <= 80 else f"{said[:79]}…"
+            ended = f"{ended}: {said}" if ended else said
+        table.add_row(str(task.id), task.state, str(task), _when(task.created_at), ended)
+    console.print(table)
+
+
+def stop(store: Store, where: Path, ids: Sequence[int]) -> int:
+    """Stop tasks, those named or every task not ended. The daemon interrupts the process of
+    one that runs; the others are dropped from the queue."""
+    tasks = store.tasks
+    try:
+        chosen = [tasks.task(id) for id in ids] if ids else tasks.unfinished()
+    except LookupError as error:
+        print(f"lpexpert: {error}", file=sys.stderr)
+        return 1
+    for task in chosen:
+        if not tasks.stop(task.id, "stopped"):
+            print(f"Task {task.id}, {task}, ended already: {task.state}.")
+        elif task.state == daemon.RUNNING and not daemon.lives(where):
+            print(
+                f"Task {task.id}, {task}, is stopped. Its process was started by a daemon"
+                " that died since: it goes on until it ends, and nothing interrupts it."
+            )
+        else:
+            print(f"Task {task.id}, {task}, is stopped.")
+    return 0
 
 
 def assess(
@@ -404,9 +515,13 @@ def try_exploits(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parser().parse_args(argv)
-    configure(args.verbose)
     config = load_config(args.config)
     store = Store(config.data_dir / "lpexpert.db")
+    file = Path(args.config).resolve()
+    where = daemon.place(config.data_dir)
+    # The daemon logs as it always does, and the process of a task as the task was handed in.
+    if args.command not in ("daemon", "task"):
+        configure(args.verbose)
     try:
         if args.command == "report":
             branches = args.branch or list(config.kernel.branches)
@@ -417,16 +532,24 @@ def main(argv: Sequence[str] | None = None) -> int:
                 report(store, groups, branches, args.limit)
         elif args.command == "show":
             show(store, args.cve, args.branch or list(config.kernel.branches))
-        else:
+        elif args.command == "tasks":
+            listing(store, where)
+        elif args.command == "stop":
+            return stop(store, where, args.id)
+        elif args.command == "daemon":
+            configure(False)
+            return daemon.serve(store.tasks, where, config.daemon.hours(), file)
+        elif args.command == "task":
+            return run_task(config, args.id)
+        elif args.command == "update":
             trees = KernelTrees(config.data_dir / "ack", config.kernel, store)
             update(config, store, trees)
-            stage = try_exploits if args.command == "exploit" else assess
-            if args.command != "update" and (
-                failed := stage(config, store, trees, args.cve, args.limit)
-            ):
-                print(f"{failed} attempts failed; run again to retry them", file=sys.stderr)
-                return 1
-    except (GitError, OrchletError) as error:
+        elif args.command is None:
+            # Without a command: the analysis of what is open, every CVE of it.
+            return handed(config, store, file, daemon.ANALYZE, (), None, args.verbose)
+        else:
+            return handed(config, store, file, args.command, args.cve, args.limit, args.verbose)
+    except (GitError, OrchletError, daemon.DaemonError) as error:
         print(f"lpexpert: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

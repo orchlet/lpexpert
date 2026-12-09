@@ -4,10 +4,16 @@ Newest first.
 
 ## 2026-12-09
 
-- A plan for a queue and a daemon: work is handed in from any terminal while other work
-  runs, a daemon runs one task at a time in a process each and exits when none waits, and
-  `[daemon] quiet` names hours in which no task runs. Planned in `arch.md` and
-  `implementation.md`; built in the commit that follows.
+- A queue and a daemon. `lpexpert`, `analyze` and `exploit` no longer run a stage
+  themselves: each hands a task to the queue in the store (schema 8, table `task`), sees to
+  it that a daemon lives and starts one when none does, and shows the task's output until it
+  ends. The daemon runs one task at a time, in a process of its own, exits when nothing
+  waits, takes over from a daemon that died, and is stopped by a signal like any process.
+  `lpexpert tasks` lists the tasks; `lpexpert stop [N …]` stops tasks, the running one by
+  interrupting its process as Ctrl-C did. `[daemon] quiet` names the hours of each day in
+  which no task runs: a task that runs when they begin is interrupted and taken again when
+  they end. Three locks and one log under `<data_dir>/daemon/`. Tried with processes of the
+  operating system, the stages failing at once for want of a repository.
 - The tally of what the agents of a branch spent counted nothing from 2026-12-06 on, since
   the CLI's stream went into `stdout.log`: it took the stream for one JSON object. It reads
   the result event at the end of the stream now. The logs of the runs since say nothing of

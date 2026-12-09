@@ -10,6 +10,7 @@ from os import PathLike
 from pathlib import Path
 from typing import Literal, cast
 
+from .daemon import TASKS, Tasks
 from .knowledge import RAW, Raw
 
 type Status = Literal["affected", "not_affected", "uncertain"]
@@ -317,7 +318,7 @@ CREATE TABLE IF NOT EXISTS sync (
 );
 """
 # With the raw knowledge: what agents at work recorded, and the passes of the review.
-SCHEMA = _TABLES + RAW
+SCHEMA = _TABLES + RAW + TASKS
 
 _CVE_COLUMNS = "id, rejected, title, description, fixes, files, message_id, date, digest"
 _TRIAGE_COLUMNS = "status, reason, confidence, summary, evidence"
@@ -552,7 +553,7 @@ def _lpe(row: tuple[object, ...]) -> LpeRecord:
     )
 
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 
 
 def number(tag: str) -> int:
@@ -566,6 +567,9 @@ class Store:
         # The raw knowledge is reached through the same file, by lpexpert and by the server of
         # every agent.
         self.raw = Raw(self.path)
+        # The queue of tasks is reached through the same file, by every command and by the
+        # daemon.
+        self.tasks = Tasks(self.path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.executescript(SCHEMA)

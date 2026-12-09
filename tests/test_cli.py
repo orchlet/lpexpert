@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from lpexpert import cli
+from lpexpert.daemon import DONE, FAILED, LIFE, RUNNING, Lock
 from lpexpert.cli import main
 from lpexpert.config import load_config
 from lpexpert.store import (
@@ -292,6 +293,142 @@ class CliTests(unittest.TestCase):
         text = output("-c", self.config, "show", "CVE-2026-2", "--branch", "b2")
         self.assertIn("b2\n  No verdict yet.", text)
         self.assertNotIn("b1", text)
+
+
+class HandingInTests(unittest.TestCase):
+    """The commands that hand work to the daemon's queue and deal with the tasks in it. No
+    daemon is started here: what a command would ask of it is stood in for."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.config = str(self.root / "lpexpert.toml")
+        Path(self.config).write_text(f'data_dir = "{self.root}"\n[kernel]\nbranches = ["b1"]\n')
+        self.store = Store(self.root / "lpexpert.db")
+        # Where the daemon keeps its files, as a daemon that ran leaves it.
+        self.where = self.root / "daemon"
+        self.where.mkdir()
+
+    def test_a_command_that_hands_out_work_puts_a_task_in_the_queue_and_follows_it(self):
+        with patch("lpexpert.daemon.follow", return_value=0) as followed:
+            self.assertEqual(
+                main(["-c", self.config, "exploit", "--cve", "CVE-2026-5", "--limit", "3"]), 0
+            )
+        task = self.store.tasks.task(1)
+        self.assertEqual(
+            (task.stage, task.cves, task.limit, task.verbose),
+            ("exploit", ("CVE-2026-5",), 3, False),
+        )
+        # Followed by its id, with a daemon seen to where the daemon keeps its files.
+        _, id, where, see_to = followed.call_args.args
+        self.assertEqual((id, where), (1, self.where))
+        with (
+            patch("lpexpert.daemon.detached", return_value="a daemon to be") as detached,
+            patch("lpexpert.daemon.ensure") as ensured,
+        ):
+            see_to()
+        detached.assert_called_once_with(self.where, Path(self.config).resolve())
+        ensured.assert_called_once_with(self.where, "a daemon to be")
+        # Handed in again while it is unfinished, the same task is followed and no other made.
+        with (
+            patch("lpexpert.daemon.follow", return_value=130) as followed,
+            contextlib.redirect_stderr(io.StringIO()) as said,
+        ):
+            code = main(["-c", self.config, "-v", "exploit", "--limit", "3", "--cve", "CVE-2026-5"])
+        self.assertEqual(code, 130)
+        self.assertEqual(said.getvalue(), "Handed in already, as task 1.\n")
+        self.assertEqual(followed.call_args.args[1], 1)
+        self.assertEqual(len(self.store.tasks.unfinished()), 1)
+
+    def test_what_a_command_hands_in_by_its_stage_and_its_cves(self):
+        with patch("lpexpert.daemon.follow", return_value=0):
+            self.assertEqual(main(["-c", self.config, "analyze", "--limit", "2"]), 0)
+            self.assertEqual(main(["-c", self.config]), 0)
+            self.assertEqual(
+                main(["-c", self.config, "analyze", "--cve", "CVE-2026-5", "--cve", "CVE-2026-6"]),
+                0,
+            )
+        self.assertEqual(
+            [(task.stage, task.cves, task.limit) for task in self.store.tasks.unfinished()],
+            [
+                ("analyze", (), 2),
+                ("analyze", (), None),
+                ("analyze", ("CVE-2026-5", "CVE-2026-6"), None),
+            ],
+        )
+
+    def test_the_process_of_a_task_ends_it_by_what_its_work_came_to(self):
+        for failed, code, state, note in (
+            (0, 0, DONE, None),
+            (2, 1, FAILED, "2 attempts failed; run again to retry them"),
+        ):
+            with self.subTest(failed=failed):
+                task, _ = self.store.tasks.hand_in("exploit", ["CVE-2026-5"], None, True)
+                self.store.tasks.take()
+                with (
+                    patch("lpexpert.cli.worked", return_value=failed),
+                    contextlib.redirect_stderr(io.StringIO()) as said,
+                ):
+                    self.assertEqual(main(["-c", self.config, "task", str(task.id)]), code)
+                ended = self.store.tasks.task(task.id)
+                self.assertEqual((ended.state, ended.code, ended.note), (state, code, note))
+                self.assertEqual(said.getvalue(), "" if not failed else f"{note}\n")
+        # Interrupted, the process says nothing of the task: the daemon says whether it was stopped.
+        task, _ = self.store.tasks.hand_in("analyze", [], None, False)
+        self.store.tasks.take()
+        with patch("lpexpert.cli.worked", side_effect=KeyboardInterrupt):
+            self.assertEqual(main(["-c", self.config, "task", str(task.id)]), 130)
+        self.assertEqual(self.store.tasks.task(task.id).state, RUNNING)
+
+    def test_the_process_of_a_task_that_does_not_run_is_refused(self):
+        self.store.tasks.hand_in("exploit", [], None, False)
+        with self.assertRaisesRegex(AssertionError, "task 1 is waiting, not running"):
+            main(["-c", self.config, "task", "1"])
+
+    def test_tasks_are_stopped_by_their_ids_or_all_together(self):
+        for cve in ("CVE-2026-5", "CVE-2026-6", "CVE-2026-7"):
+            self.store.tasks.hand_in("exploit", [cve], None, False)
+        # The oldest runs. Its process has no daemon to interrupt it.
+        taken = self.store.tasks.take()
+        assert taken is not None and taken.id == 1
+        self.assertEqual(
+            self.tasks_stopped("1"),
+            "Task 1, the exploit of CVE-2026-5, is stopped. Its process was started by a daemon"
+            " that died since: it goes on until it ends, and nothing interrupts it.\n",
+        )
+        self.assertEqual(
+            self.tasks_stopped("1"), "Task 1, the exploit of CVE-2026-5, ended already: stopped.\n"
+        )
+        self.assertEqual(
+            self.tasks_stopped(),
+            "Task 2, the exploit of CVE-2026-6, is stopped.\n"
+            "Task 3, the exploit of CVE-2026-7, is stopped.\n",
+        )
+        self.assertEqual(self.store.tasks.unfinished(), [])
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.assertEqual(main(["-c", self.config, "stop", "9"]), 1)
+        self.assertEqual(said.getvalue(), "lpexpert: there is no task 9\n")
+
+    def tasks_stopped(self, *ids: str) -> str:
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(main(["-c", self.config, "stop", *ids]), 0)
+        return said.getvalue()
+
+    def test_tasks_are_listed_with_whether_a_daemon_runs(self):
+        self.store.tasks.hand_in("analyze", [], 2, False)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(main(["-c", self.config, "tasks"]), 0)
+        listed = " ".join(said.getvalue().split())
+        self.assertIn("No daemon runs.", listed)
+        self.assertIn("1 waiting the analysis of what is open", listed)
+        with Lock(self.where / LIFE):
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                self.assertEqual(main(["-c", self.config, "tasks"]), 0)
+        self.assertIn("A daemon runs.", said.getvalue())
 
 
 if __name__ == "__main__":

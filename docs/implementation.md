@@ -4,11 +4,11 @@ Implementation details that `arch.md` does not cover. Newest section first.
 
 ## The queue and the daemon
 
-Planned on 2026-12-09, on what the user asked for: work handed in while other work runs waits
-in a queue that a daemon works through, so that nothing waits for a command to end; the
-daemon may exit when the work is done, and keeps receiving tasks while some are left; handing
-out work sees to it that a daemon lives and starts one when none does. `lpexpert.daemon` holds
-it. This is the plan; the section says how it was built once it is.
+Built on 2026-12-09 after the plan written that day, on what the user asked for: work handed
+in while other work runs waits in a queue that a daemon works through, so that nothing waits
+for a command to end; the daemon may exit when the work is done, and keeps receiving tasks
+while some are left; handing out work sees to it that a daemon lives and starts one when none
+does. `lpexpert.daemon` holds it.
 
 - **A task** is what one command would have done: the stage (`analyze` or `exploit`), its CVEs
   and its limit, with the verbosity of the command that handed it in. It is a row of `task`
@@ -16,83 +16,90 @@ it. This is the plan; the section says how it was built once it is.
 
   | Column | What |
   | --- | --- |
-  | `stage`, `cves`, `limit`, `verbose` | What was handed in; `cves` is JSON, `limit` is null for none |
+  | `stage`, `cves`, `at_most`, `verbose` | What was handed in; `cves` is JSON, `at_most` is the command's `--limit`, null for none |
   | `state` | `waiting`, `running`, `done`, `failed` or `stopped` |
   | `note`, `code` | How it ended, where that takes words: how many attempts failed, the error, or why its process ended without saying |
   | `log` | Where its output begins in the daemon's log, written at every start of the task |
   | `created_at`, `started_at`, `ended_at` | When |
 
-  `Store.tasks` (`daemon.Tasks`) hands in, takes, ends, stops and pauses. Every change of the
-  state is made on the state it is made from, so that two writers never overwrite each other:
-  a task is taken from `waiting` alone, ended from `running` alone, stopped from `waiting` or
-  `running`, and paused from `running` back to `waiting`. Tasks are taken oldest first, so a
-  paused one, which keeps its row, is the first taken again. Work handed in again while the
-  same work is unfinished hands in nothing: the task there is returned.
+  `Store.tasks` (`daemon.Tasks`) hands in, takes, ends, stops, pauses and settles. Every
+  change of the state is made on the state it is made from, so that two writers never
+  overwrite each other: a task is taken from `waiting` alone, ended from `running` alone,
+  stopped from `waiting` or `running`, and paused from `running` back to `waiting`. Tasks are
+  taken oldest first, so a paused one, which keeps its row, is the first taken again. Work
+  handed in again while the same work is unfinished hands in nothing: the task there is
+  followed.
 - **Who says a task ended.** Three write the state of a task, and each keeps to its own:
   - the command that hands in: `waiting`, and `stopped` by `lpexpert stop`;
   - the daemon: `running` when it takes a task, `waiting` when it pauses one for the quiet
-    hours, and `failed` for a task whose process ended without saying how (killed, crashed);
-  - the process of the task: `done` or `failed` when its stage returns or raises. It says
-    nothing when it is interrupted, for it cannot know whether it was stopped or paused: the
-    daemon says which.
-- **The daemon**, `lpexpert daemon`, a command the client alone gives. It takes the lock of
-  its life without waiting and returns at once when another daemon holds it. Then, in a loop:
-  wait out the quiet hours; take the oldest task that waits, under the queue lock; start its
-  process; watch it. When no task waits it lets its life go, still under the queue lock, and
-  exits.
-- **The process of a task**, `lpexpert task N`, a command the daemon alone gives. It holds
-  the runner's lock while it works, so that one task runs at a time whatever became of the
-  daemon that started it; it waits for the lock when a process of a task whose daemon died is
-  still at work. It does what the command did before: bring the sources up to date, then the
-  stage, and print `N attempts failed; run again to retry them` on a failure. It ends the
-  task with its exit status.
-- **The client** is the command that hands out work: `lpexpert`, `analyze` and `exploit`. It
-  puts the task in the queue, sees to it that a daemon lives, and follows the task: it prints
-  the task's part of the daemon's log from where the task's output begins until the task
-  ends, and exits with 0 for `done`, 1 for `failed` and 130 for `stopped`. While the task
-  waits it prints one line saying so. Ctrl-C ends the following alone: the task goes on, and
-  the line says how to stop it. It sees to it again at each tick that a daemon lives, so that
-  a task is never left waiting for a daemon that died.
-- **Three locks**, files under `<data_dir>/daemon/` held by `flock`, which dies with the
-  process that holds it, so that nothing has to be cleaned up after a crash or a reboot:
+    hours, and `failed` for a task whose process ended without saying how (killed, crashed,
+    or never started because its daemon died);
+  - the process of the task (`daemon.perform`): `done` or `failed` when its stage returns or
+    raises. It says nothing when it is interrupted, for it cannot know whether it was stopped
+    or paused: the daemon says which.
+- **The daemon**, `lpexpert daemon`, a command the client alone gives
+  (`daemon.Daemon.serve`). It takes `life.lock` without waiting and returns at once when
+  another daemon holds it. It takes over from a daemon that died: it waits while
+  `runner.lock` is held, since the process of a task may live on, and then ends as `failed`
+  every task still said to run. Then, in a loop: see whether a task waits, and exit if none
+  does; wait out the quiet hours; take the oldest task that waits; start its process; watch
+  it. The daemon is a small loop that starts, watches and interrupts processes: a stage that
+  dies takes no daemon with it.
+- **The process of a task**, `lpexpert task N` (`cli.run_task`), a command the daemon alone
+  gives. It holds `runner.lock` while it works (`daemon.perform`), so that one task runs at
+  a time whatever became of the daemon that started it; it waits for the lock when the
+  process of a task whose daemon died is still at work. It does what the command did before
+  (`cli.worked`): bring the sources up to date, then the stage, in the verbosity the task was
+  handed in with; and it prints `N attempts failed; run again to retry them` on a failure.
+- **The client** is the command that hands out work: `lpexpert`, `analyze` and `exploit`
+  (`cli.handed`). It puts the task in the queue, sees to it that a daemon lives, and follows
+  the task (`daemon.follow`): it prints the task's part of the daemon's log, from where the
+  output of its last start begins, until the task ends, and exits with 0 for `done`, 1 for
+  `failed` and 130 for `stopped`. While the task waits it prints one line saying so. Ctrl-C
+  ends the following alone: the task goes on, and the line says how to stop it. At each tick
+  it sees to it again that a daemon lives, so that a task is never left waiting for a daemon
+  that died.
+- **Three locks**, under `<data_dir>/daemon/`, each a file held by `flock` (`daemon.Lock`),
+  which dies with the process that holds it, so that nothing has to be cleaned up after a
+  crash or a reboot:
   - `life.lock`: the daemon holds it from its start to its end. One daemon at the most, and
-    a client tells whether one lives by trying it.
+    a client tells whether one lives by trying it (`daemon.lives`).
   - `queue.lock`: a client holds it while it hands a task in and looks for a daemon, and the
-    daemon while it takes a task and while it makes sure that none waits before it lets its
-    life go. So a task is never handed in just as the daemon finds nothing to do: either the
-    daemon sees the task, or the client finds no daemon and starts one.
-  - `runner.lock`: the process of a task holds it for its life. The daemon, at its start,
-    waits while it is held and then marks `failed` every task still `running`, whose process
-    is gone: it is the daemon's alone to start one.
-- **Starting the daemon.** The client that finds none runs `python -m lpexpert --config <file>
-  daemon` in a session of its own, with `daemon/log` for its output, and waits, under the
-  queue lock, until the daemon holds its life or dies. One that dies says why in the log, and
-  the client prints the end of it.
+    daemon while it sees whether a task waits, takes one, and makes sure that none waits
+    before it lets its life go. So a task is never handed in just as the daemon finds nothing
+    to do: either the daemon sees the task, or the client finds no daemon and starts one.
+  - `runner.lock`: the process of a task holds it for its life.
+- **Starting the daemon** (`daemon.ensure`, `daemon.detached`). The client that finds none
+  runs `python -m lpexpert --config <file> daemon` in a session of its own, so that the end
+  of no terminal reaches it, with `daemon/log` for its output and its errors, and waits,
+  holding the queue, until the daemon holds its life or dies. One that dies says why in the
+  log, and the client prints the end of it (`daemon.DaemonError`).
 - **Stopping.** `lpexpert stop`, with ids or with none for every task not ended, marks the
   tasks `stopped` and says which. The daemon looks at its task once a second: one marked
   `stopped` has its process interrupted with SIGINT, as Ctrl-C did when the command ran the
   stage itself, and the daemon waits for the process to end, for three minutes, then kills
-  it. The work of a stopped task goes on where it stopped when the same work is handed in
-  again: the store keeps the verdicts and the rounds, and a round left open is taken up again
-  in the session of its last turn.
-- **The quiet hours**, `[daemon] quiet`. Two times of day with their offset from UTC, the
-  first the hour they begin and the second the hour they end; the first may be the later,
-  for hours over midnight. The daemon takes no task while they hold. A task that runs when
-  they begin is interrupted as for a stop, goes back to `waiting`, and is taken again when
-  they end. The daemon waits in ticks of a second, so that a signal to it is noticed at once.
+  it. A task that runs while no daemon lives is said so: its process was started by a daemon
+  that died, and goes on until it ends. The work of a stopped task goes on where it stopped
+  when the same work is handed in again: the store keeps the verdicts and the rounds, and a
+  round left open is taken up again in the session of its last turn.
+- **The quiet hours**, `[daemon] quiet` (`daemon.Quiet`). Two times of day with their offset
+  from UTC, the first the hour they begin and the second the hour they end; the first may be
+  the later, for hours over midnight. The daemon takes no task while they hold, and a daemon
+  with nothing to do exits without waiting for them. A task that runs when they begin is
+  interrupted as for a stop, goes back to `waiting`, and is taken again when they end; one
+  that starts as they hold already is interrupted at once. The daemon waits in ticks of a
+  second, so that a signal to it is noticed at once.
 - **The daemon's signals.** SIGINT and SIGTERM set a flag. The daemon then interrupts the
-  process of its task as for a stop, marks the task `stopped`, and exits; the tasks that wait
-  keep waiting for the next daemon. It exits the same way at the end of its loop, so that
-  nothing is left running behind it.
-- **The log**, `<data_dir>/daemon/log`, is appended to by every daemon and, through what
-  they inherit, by every process of a task: one history of the work, in order. The offset of
-  a task is the size of the file when its process starts, taken after the daemon flushed its
-  own last lines. Nothing turns it over; it is deleted by hand between two daemons.
+  process of its task as for a stop, marks the task `stopped` saying that the daemon was
+  signalled, and exits; the tasks that wait keep waiting for the next daemon.
+- **The log**, `<data_dir>/daemon/log`, is appended to by every daemon and, through what they
+  inherit, by every process of a task: one history of the work, in order, without colors and
+  80 columns wide, as a file is read. The offset of a task is the size of the file when its
+  process starts, taken after the daemon flushed its own last lines. Nothing turns it over;
+  it is deleted by hand between two daemons.
 - **`lpexpert tasks`** says whether a daemon runs, then lists the tasks not ended and the
   last five ended, oldest first: the id, the state, what was handed in, when, and how it
-  ended.
-
-Implementation details that `arch.md` does not cover. Newest section first.
+  ended, the first line of the note cut at 80 characters.
 
 ## The knowledge in three layers, recorded and reviewed
 
@@ -247,12 +254,14 @@ repository and the raw knowledge in the store.
   runs is to lose cleanly and not to have one of the two versions overwritten without a word.
   `revise` holds `flock` on the knowledge directory from reading the document to having
   written it, and writes by a new file renamed over the old.
-- **The store**, schema 7. The one file was converted by hand, with a copy beside it
-  (`lpexpert.v6.db`): the two tables were made, and `exploit_round` lost `ideas`.
+- **The store**, schema 7, which brought the two tables below; schema 8, of the queue,
+  added `task`. The one file of the project is converted by hand once no run goes on under
+  the old code, with a copy beside it (`lpexpert.v6.db`): the three tables are made, and
+  `exploit_round` loses `ideas`.
 
   | Table | One row per | Holds |
   | --- | --- | --- |
-  | `knowledge_entry` | An entry or a proposal | `role`, `cve_id`, `branch`, `round`, `subject`, `layer`; `path`, `base`, `diff` for a proposal; `text` and `changes` (JSON: who amended it, when, and the diff), emptied at the last word; `state`, `review`, `outcome`, `documents` (JSON), `note`, `created_at`, `reviewed_at` |
+  | `knowledge_entry` | An entry or a proposal | `role`, `cve_id`, `branch`, `round`, `tag`, `image`, `device` (who recorded it, and where it was seen), `subject`, `layer`; `path`, `base`, `diff` for a proposal; `text` and `changes` (JSON: who amended it, when, and the diff), emptied at the last word; `state`, `review`, `outcome`, `documents` (JSON), `note`, `created_at`, `reviewed_at` |
   | `knowledge_review` | A pass | `session_id`, written when it ends; `kind` (`review` or `look`); `taken` (JSON: the entries taken, or the documents looked at); `started_at`, `ended_at` |
 
 - **Settings.** A `[knowledge]` section, its class next to `lpexpert.knowledge`.
@@ -887,15 +896,23 @@ day, with no agent run.
 
 | Command | What it does |
 | --- | --- |
-| `lpexpert` | Update, then analyze. |
+| `lpexpert` | Hand the analysis of what is open to the daemon's queue and follow it. |
 | `lpexpert update` | Mirror the list, fetch the clone, read the release lists, reset the worktrees, index new commits. |
-| `lpexpert analyze` | Judge each branch release by release: the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. |
-| `lpexpert analyze --cve ID` | Analyze only the named CVEs, whatever verdict they have. |
-| `lpexpert exploit` | For every CVE that is affected on a branch and whose LPE potential asks for one, have agents write, evaluate, and reflect on an exploit for the last affected release, in rounds; at most `--limit` per branch. |
+| `lpexpert analyze` | Hand to the queue: judge each branch release by release, the affected verdicts that lack an LPE assessment first, then the CVEs without a verdict, at most `--limit` per branch. Followed until it ends. |
+| `lpexpert analyze --cve ID` | The same for the named CVEs alone, whatever verdict they have. |
+| `lpexpert exploit` | Hand to the queue: for every CVE that is affected on a branch and whose LPE potential asks for one, have agents write, evaluate, and reflect on an exploit for the last affected release, in rounds; at most `--limit` per branch. Followed until it ends. |
 | `lpexpert exploit --cve ID` | The same for the named CVEs only, whatever their potential, on every branch they were affected on. |
+| `lpexpert tasks` | Say whether the daemon runs, and list the tasks. |
+| `lpexpert stop [N …]` | Stop the tasks named, or every task not ended. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |
 | `lpexpert show ID` | A CVE with each branch's verdict, its evidence, and its LPE assessment. |
 
+- A command that hands work in puts a task in the daemon's queue (`Tasks` in
+  `lpexpert.daemon`) and shows
+  the task's output until it ends, as it ran in front of the user before; work handed in
+  again while it is unfinished follows the task there already. The stage runs in a process
+  the daemon starts, so it can be handed in from another terminal at any time. See *The
+  queue and the daemon*.
 - `report` lists the CVEs that are affected or uncertain on the chosen branches, the ones
   with the most LPE potential first and the uncertain ones last. A branch's column shows the
   LPE potential with the last affected release (`high ≤ r12`, by release number), the reason
@@ -908,8 +925,10 @@ day, with no agent run.
   the branch, the LPE assessment with the release it was made for, and the exploit's
   outcome, its summary, and where its source is kept.
 - `-c/--config` names the configuration file and `-v/--verbose` shows every agent task.
-- Verdicts, orchlet's warnings, and errors go to stderr; `report` and `show` go to stdout.
-- The exit status is 1 when an agent task failed or a source could not be updated. A failed
+- Verdicts, orchlet's warnings, what a followed task printed, and errors go to stderr;
+  `report`, `show` and `tasks` go to stdout.
+- The exit status of a command that hands work in is that of its task: 0 when it ended
+  `done`, 1 when `failed`, 130 when it was stopped or its following was interrupted. A failed
   triage leaves no judgment and a failed assessment leaves an affected verdict without one;
   the next run takes both again.
 - git needs the proxy on this machine: `HTTPS_PROXY=http://127.0.0.1:7890 lpexpert`.
@@ -940,6 +959,14 @@ one machine can run.
 | `potentials` | `high`, `medium` | A CVE waits for an exploit when its LPE potential is in the list |
 
 Exploitations run one at a time, so there is no concurrency to set.
+
+### `[daemon]` settings
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `quiet` | unset | Two times of day with their offset from UTC, as `["14:00+08:00", "18:00+08:00"]`: the hours of each day in which no task runs, as tokens cost more then. The first may be the later, for hours over midnight. Unset, tasks run at any hour |
+
+See *The queue and the daemon* for what the daemon does in the quiet hours.
 
 ### `[knowledge]` settings
 
@@ -1180,6 +1207,7 @@ it. A connection is opened per call, so any thread may use the store.
 | `exploit_round` | CVE, branch, round | How many starts the agent of the round had, its last word, what the device proved as an app and what the runs as the shell user came to, the evaluator's verdict, the reflection's decision. Written as the round goes, so that an interrupted run is taken up again and the starts stay counted. |
 | `knowledge_entry` | An entry of the raw knowledge | Who recorded it and for which case and round, its text until the review takes it, then what the review made of it. See *The knowledge in three layers*. |
 | `knowledge_review` | A pass of the review | The session that ran it, what it took, and when it ended; a pass that failed never ends. |
+| `task` | A piece of work handed in | What was handed in, how it stands or ended, and where its output begins in the daemon's log. See *The queue and the daemon*. |
 | `backport` | Named commit and a commit that names it | Built from the ACK clone, see *Kernel trees*. |
 | `sync` | name | Bookkeeping: the last mirror head, the indexed tip of each branch, the schema version. |
 
@@ -1210,6 +1238,7 @@ to the code that reads it, and `Config` only assembles them.
 | `[exploit]` | How the agent that writes an exploit runs, next to it. |
 | `[device]` | The emulator and the Android image of each branch, see the table under *Command line*. |
 | `[knowledge]` | The machine the knowledge is kept for, and when the review looks again, under *The knowledge in three layers*. |
+| `[daemon]` | The hours of each day in which no task runs, under *Command line*. |
 | `[kernel]` | `url` of ACK and the `branches` to triage. |
 | `[lore]` | `url` of the archive's git epoch. |
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from .analysis import AnalysisSettings
+from .daemon import DaemonSettings
 from .claude import ClaudeSettings
 from .exploit import ExploitSettings
 from .kernel import KernelSettings
@@ -25,6 +26,7 @@ class Config(BaseModel):
     analysis: AnalysisSettings = AnalysisSettings()
     exploit: ExploitSettings = ExploitSettings()
     knowledge: KnowledgeSettings = KnowledgeSettings()
+    daemon: DaemonSettings = DaemonSettings()
     device: DeviceSettings = DeviceSettings()
 
 
