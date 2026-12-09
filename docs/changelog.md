@@ -4,6 +4,16 @@ Newest first.
 
 ## 2026-12-09
 
+- What the agent and the evaluator of CVE-2026-43499 on android16-6.12-2025-09 (r35) left in
+  the knowledge: two new ways of exploiting (`a-stale-pi-blocked-on-walked-by-a-change-of-policy.md`:
+  a thread whose `pi_blocked_on` still names a waiter of a dead frame of its own is walked by a
+  change of its policy from another thread, with a forged waiter;
+  `the-cred-of-a-process-just-forked-through-a-sysctl-entry-that-prints-bits.md`: a sysctl
+  entry whose handler prints what its `data` names, aimed at the list of tasks, gives the
+  address of a cred without perf), ten documents of the device, and a correction in the unlink
+  of a tree node: the second store lands at `V + 8`, or at `V + 16` when the word there is the
+  node, and never at `V`. One section that told the steps of one exploit's run by their cost
+  was cut.
 - What the agent and the evaluator of CVE-2026-64560 on android16-6.12-2025-09 (r38) left in
   the knowledge: a new way of exploiting (`a-frame-held-from-user-mode.md`: where no call
   waits with bytes at the place of a dead stack object, a call that returns lays them and the
