@@ -49,13 +49,14 @@ the ones that do and prove it in an emulator.
 | Device | Boot Android on a GKI release in QEMU and run a program in it as an app |
 | Exploit | An agent per CVE with LPE potential, in a loop with the device |
 | Knowledge | The general ways of exploiting, and what runs showed of kernels, images, devices |
+| Queue and daemon | Tasks wait in the database; a daemon runs them one at a time, each in a process of its own, and exits when none waits |
 | Results | One SQLite database for CVE records, verdicts, assessments, and exploits |
 | Configuration | `lpexpert.toml` for everything user-tunable |
 | Logging | Rich console output |
 
 - Orchlet orchestrates the agents, through lpexpert's own Claude backend.
-- Every start brings the CVE records and the kernel trees up to date and then works through
-  what is still open. Progress lives in the database, so an interrupted run just
+- Every task brings the CVE records and the kernel trees up to date and then works through
+  what is still open. Progress lives in the database, so an interrupted task just
   continues.
 
 ## Decisions
@@ -349,3 +350,43 @@ The raw knowledge is in the same file. A row per entry says who recorded it, for
 round, on which kernel release, image and machine, and what the review made of it; the text of
 the entry is dropped once reviewed. A row per pass of the review says which session ran it and
 which entries it took, and a pass is gone on with in the session of the one before it.
+
+The queue is in the same file: a row per task says what was handed in, when, and how it ended.
+
+### The queue and the daemon
+
+Triage and exploits take hours, and more work arrives while they run. A command that hands
+out work — `lpexpert analyze`, `lpexpert exploit`, or none — no longer runs the stage itself.
+It puts a task in the queue, sees to it that a daemon lives and starts one when none does, and
+shows the task's output until the task ends: as the command ran in front of the user before,
+with the work going on in the daemon, so that work can be handed in at any time from another
+terminal. The daemon takes tasks one at a time, in the order they were handed in. It exits when
+none waits, and keeps receiving tasks while some are left.
+
+A task is what one command would have done: the stage, its CVEs and its limit. One task runs at
+a time on the machine, since the cases share the kernel trees, the labs and the store: the queue
+is there for convenience, not for throughput.
+
+Each task runs in a process of its own, which the daemon starts. The stage runs as the command
+ran it, a stage that dies takes no daemon with it, and the daemon stays a small loop that
+starts, watches and interrupts processes. What the daemon and its tasks print goes to one log,
+`daemon.log`, and the command that follows a task prints the task's part of it.
+
+A task is stopped through the database and a signal. `lpexpert stop`, given ids or nothing for
+every task not ended, marks the tasks stopped; the daemon, which watches the task it runs,
+interrupts its process as Ctrl-C did. The daemon itself is stopped by a signal like any process:
+it interrupts its task, marks it stopped and exits, and the tasks that wait keep waiting. The
+work of a stopped task goes on where it stopped when the same work is handed in again.
+
+Three files are locked under the data directory, each by `flock`, which dies with its holder.
+The daemon holds one for its life, so that there is never a second, and a client can tell whether
+one lives. A second serializes the taking of tasks with the handing in, so that no task is
+handed in just as the daemon finds nothing to do and exits. The process of a task holds the
+third for its life, so that one task runs at a time whatever became of the daemon that started
+it.
+
+`[daemon] quiet` names the hours of each day in which no task runs, as tokens cost more then.
+The daemon takes no task in them. A task that runs when they begin is interrupted and goes back
+to the queue, to be taken again when they end: a round left open goes on where it stopped, in
+the session of its last turn, so the turn in progress alone is lost. So the pause depends on no
+session of whoever watches.

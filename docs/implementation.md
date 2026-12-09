@@ -2,6 +2,98 @@
 
 Implementation details that `arch.md` does not cover. Newest section first.
 
+## The queue and the daemon
+
+Planned on 2026-12-09, on what the user asked for: work handed in while other work runs waits
+in a queue that a daemon works through, so that nothing waits for a command to end; the
+daemon may exit when the work is done, and keeps receiving tasks while some are left; handing
+out work sees to it that a daemon lives and starts one when none does. `lpexpert.daemon` holds
+it. This is the plan; the section says how it was built once it is.
+
+- **A task** is what one command would have done: the stage (`analyze` or `exploit`), its CVEs
+  and its limit, with the verbosity of the command that handed it in. It is a row of `task`
+  in the store, schema 8.
+
+  | Column | What |
+  | --- | --- |
+  | `stage`, `cves`, `limit`, `verbose` | What was handed in; `cves` is JSON, `limit` is null for none |
+  | `state` | `waiting`, `running`, `done`, `failed` or `stopped` |
+  | `note`, `code` | How it ended, where that takes words: how many attempts failed, the error, or why its process ended without saying |
+  | `log` | Where its output begins in the daemon's log, written at every start of the task |
+  | `created_at`, `started_at`, `ended_at` | When |
+
+  `Store.tasks` (`daemon.Tasks`) hands in, takes, ends, stops and pauses. Every change of the
+  state is made on the state it is made from, so that two writers never overwrite each other:
+  a task is taken from `waiting` alone, ended from `running` alone, stopped from `waiting` or
+  `running`, and paused from `running` back to `waiting`. Tasks are taken oldest first, so a
+  paused one, which keeps its row, is the first taken again. Work handed in again while the
+  same work is unfinished hands in nothing: the task there is returned.
+- **Who says a task ended.** Three write the state of a task, and each keeps to its own:
+  - the command that hands in: `waiting`, and `stopped` by `lpexpert stop`;
+  - the daemon: `running` when it takes a task, `waiting` when it pauses one for the quiet
+    hours, and `failed` for a task whose process ended without saying how (killed, crashed);
+  - the process of the task: `done` or `failed` when its stage returns or raises. It says
+    nothing when it is interrupted, for it cannot know whether it was stopped or paused: the
+    daemon says which.
+- **The daemon**, `lpexpert daemon`, a command the client alone gives. It takes the lock of
+  its life without waiting and returns at once when another daemon holds it. Then, in a loop:
+  wait out the quiet hours; take the oldest task that waits, under the queue lock; start its
+  process; watch it. When no task waits it lets its life go, still under the queue lock, and
+  exits.
+- **The process of a task**, `lpexpert task N`, a command the daemon alone gives. It holds
+  the runner's lock while it works, so that one task runs at a time whatever became of the
+  daemon that started it; it waits for the lock when a process of a task whose daemon died is
+  still at work. It does what the command did before: bring the sources up to date, then the
+  stage, and print `N attempts failed; run again to retry them` on a failure. It ends the
+  task with its exit status.
+- **The client** is the command that hands out work: `lpexpert`, `analyze` and `exploit`. It
+  puts the task in the queue, sees to it that a daemon lives, and follows the task: it prints
+  the task's part of the daemon's log from where the task's output begins until the task
+  ends, and exits with 0 for `done`, 1 for `failed` and 130 for `stopped`. While the task
+  waits it prints one line saying so. Ctrl-C ends the following alone: the task goes on, and
+  the line says how to stop it. It sees to it again at each tick that a daemon lives, so that
+  a task is never left waiting for a daemon that died.
+- **Three locks**, files under `<data_dir>/daemon/` held by `flock`, which dies with the
+  process that holds it, so that nothing has to be cleaned up after a crash or a reboot:
+  - `life.lock`: the daemon holds it from its start to its end. One daemon at the most, and
+    a client tells whether one lives by trying it.
+  - `queue.lock`: a client holds it while it hands a task in and looks for a daemon, and the
+    daemon while it takes a task and while it makes sure that none waits before it lets its
+    life go. So a task is never handed in just as the daemon finds nothing to do: either the
+    daemon sees the task, or the client finds no daemon and starts one.
+  - `runner.lock`: the process of a task holds it for its life. The daemon, at its start,
+    waits while it is held and then marks `failed` every task still `running`, whose process
+    is gone: it is the daemon's alone to start one.
+- **Starting the daemon.** The client that finds none runs `python -m lpexpert --config <file>
+  daemon` in a session of its own, with `daemon/log` for its output, and waits, under the
+  queue lock, until the daemon holds its life or dies. One that dies says why in the log, and
+  the client prints the end of it.
+- **Stopping.** `lpexpert stop`, with ids or with none for every task not ended, marks the
+  tasks `stopped` and says which. The daemon looks at its task once a second: one marked
+  `stopped` has its process interrupted with SIGINT, as Ctrl-C did when the command ran the
+  stage itself, and the daemon waits for the process to end, for three minutes, then kills
+  it. The work of a stopped task goes on where it stopped when the same work is handed in
+  again: the store keeps the verdicts and the rounds, and a round left open is taken up again
+  in the session of its last turn.
+- **The quiet hours**, `[daemon] quiet`. Two times of day with their offset from UTC, the
+  first the hour they begin and the second the hour they end; the first may be the later,
+  for hours over midnight. The daemon takes no task while they hold. A task that runs when
+  they begin is interrupted as for a stop, goes back to `waiting`, and is taken again when
+  they end. The daemon waits in ticks of a second, so that a signal to it is noticed at once.
+- **The daemon's signals.** SIGINT and SIGTERM set a flag. The daemon then interrupts the
+  process of its task as for a stop, marks the task `stopped`, and exits; the tasks that wait
+  keep waiting for the next daemon. It exits the same way at the end of its loop, so that
+  nothing is left running behind it.
+- **The log**, `<data_dir>/daemon/log`, is appended to by every daemon and, through what
+  they inherit, by every process of a task: one history of the work, in order. The offset of
+  a task is the size of the file when its process starts, taken after the daemon flushed its
+  own last lines. Nothing turns it over; it is deleted by hand between two daemons.
+- **`lpexpert tasks`** says whether a daemon runs, then lists the tasks not ended and the
+  last five ended, oldest first: the id, the state, what was handed in, when, and how it
+  ended.
+
+Implementation details that `arch.md` does not cover. Newest section first.
+
 ## The knowledge in three layers, recorded and reviewed
 
 Built on 2026-12-09 after the plan agreed that day. It replaced the knowledge by device

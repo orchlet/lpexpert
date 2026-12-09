@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-09
 
+- A plan for a queue and a daemon: work is handed in from any terminal while other work
+  runs, a daemon runs one task at a time in a process each and exits when none waits, and
+  `[daemon] quiet` names hours in which no task runs. Planned in `arch.md` and
+  `implementation.md`; built in the commit that follows.
 - The tally of what the agents of a branch spent counted nothing from 2026-12-06 on, since
   the CLI's stream went into `stdout.log`: it took the stream for one JSON object. It reads
   the result event at the end of the stream now. The logs of the runs since say nothing of
