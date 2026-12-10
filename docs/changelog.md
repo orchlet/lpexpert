@@ -4,6 +4,7 @@ Newest first.
 
 ## 2026-12-10
 
+- `.claude/`, where Claude Code keeps what is local to a machine, is ignored.
 - The old knowledge sorted by hand into the three layers. The 72 documents under
   `knowledge/devices/` are gone: 89 stand under `knowledge/kernel/<release>/`, 21 under the
   two images of `knowledge/android/` and 24 under `knowledge/device/emulator/lpexpert/`. A
