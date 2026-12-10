@@ -329,6 +329,29 @@ Built on 2026-12-02, after a plan of the same day; what is measured here is from
   image ships. A build number is found on ci.android.com, on the grid of the branch
   (`aosp-android-latest-release` for both of these) under target
   `aosp_cf_arm64_only_phone-userdebug`.
+- **The Android 17 image on a kernel of android16-6.12-2025-09** (tried on 2026-12-10, with
+  r40). It does not boot as the tool runs guests, with SELinux enforcing. Three things stop
+  it, one after the other.
+  1. First stage loads the image's own modules, built for 6.18. The kernel refuses the first
+     (`failover.ko`: the size of `struct module` differs), init gives up, and the kernel panics
+     after 6.6 seconds.
+  2. The release ships a copy of eight of the twenty modules in the image's load list. The
+     other twelve are built for 6.18; eleven of them are had from the Android 16 image, whose
+     kernel is 6.12 android16-5, and `pkvm_iommu_temp.ko`, which that image does not have, is
+     left out of the list. With that, the guest comes up to system_server, which dies at once
+     of `Failed to create ashmem: Permission denied` and
+     takes the boot down with it. The binary of libcutils holds `use_memfd()` and the path
+     `/sys/fs/selinux/policy_capabilities/memfd_class`: where the kernel has no such policy
+     capability, and the 6.12 kernels have none (the android17-6.18 kernel knows five more),
+     it takes the ashmem device instead of memfd. Android 17's policy lets that device be
+     opened by apps alone; a domain gets what it can do with a file it is given (`ioctl read
+     write getattr lock append map`), not `open`.
+  3. Permissive, the guest finishes booting in 268 seconds, with network (`buried_eth0`),
+     graphics (`/dev/dri/renderD128`), and input, and without one of the 41 modules the
+     vendor loads at boot from `vendor_dlkm`, which are built for 6.18 as well:
+     `vendor.dlkm_loader` aborts.
+
+  So an image stays with the series of kernel it was built for.
 - **GKI release.** The artifacts of build `kernel_bid` of target `kernel_aarch64`: `boot.img`
   with the kernel, `system_dlkm.erofs.img` with its modules, `System.map`, and the
   configuration as `kernel_aarch64_dot_config`. The viewer page of an artifact embeds a signed

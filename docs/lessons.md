@@ -346,3 +346,9 @@
   index over the index of the worktree, and the commit failed on objects that were not there.
   Nothing else was touched: the index was rebuilt from the last commit. A dependency that is
   not on PyPI is named by the archive of its commit.
+- Two official builds of two series are not made to run together, and what stops them is
+  not the module ABI alone. Userspace asks the kernel for a feature by name (here libcutils
+  looks for the SELinux policy capability `memfd_class`) and, told no, takes a path that the
+  policy no longer allows: system_server opened the ashmem device and was refused. Try the
+  mix once permissive to see whether anything else stops it, then keep each image with its
+  series.

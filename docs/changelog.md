@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-10
 
+- The Android 17 image on a kernel of android16-6.12-2025-09 does not boot with SELinux
+  enforcing, and why is written down under *Materials*: the image's own modules are built
+  for 6.18, and without the SELinux class `memfd` system_server is refused the ashmem
+  device by Android 17's policy. Permissive it boots. Each image stays with its series.
 - What another machine needs is written down. The README has the requirements, how the
   emulator is built from `orchlet/qemu-ack` (built from a fresh clone on this day), the
   installation, and the commands. *Project setup* lists the programs that are run by name
