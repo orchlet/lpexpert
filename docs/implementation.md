@@ -371,9 +371,9 @@ image on the kernel of a GKI release, in QEMU.
 - **Disk** (`lpexpert.disk`). A GPT disk with the partitions Cuttlefish names, one image behind
   each; zero chunks are left out, so 1.9 GB on disk. Its partitions' contents were compared
   byte for byte with those of a disk built independently from the same images.
-- **Emulator** (`lpexpert.qemu`). QEMU 11.1.4 from the clone of the user (`~/qemu`, its
-  branch `lpexpert`), with five commits over the release, three of which make the guest faster
-  (below), run as the user: TCG with a thread per vCPU, 8 vCPUs, 4 GB, the `virt` machine, and no
+- **Emulator** (`lpexpert.qemu`). QEMU 11.1.4 with five commits of lpexpert's over the
+  release, three of which make the guest faster (below), from `https://github.com/orchlet/qemu-ack`,
+  branch `lpexpert`; run as the user: TCG with a thread per vCPU, 8 vCPUs, 4 GB, the `virt` machine, and no
   icount. The kernel goes in with
   `-kernel`, the vendor ramdisk and the `init_boot` ramdisk with `-initrd`. Twenty-one
   virtio-console ports: the kernel log and logcat go to files, two carry the sensors HAL
@@ -494,7 +494,7 @@ image on the kernel of a GKI release, in QEMU.
     a thread was held for 5 to 50 us almost half of the time. What is left after the changes is
     the guest's own: 2,000 timer ticks a second on eight cpus, 130 to 200 us each, and what
     Android does in the background.
-  - **The changes.** Five commits on the branch `lpexpert` of the clone of the user, over
+  - **The changes.** Five commits on the branch `lpexpert` of `orchlet/qemu-ack`, over
     v11.1.4:
     1. `target/arm`: under TCG without icount, the counter is read without the big lock.
     2. `system/cpus`: a thread that finds the lock taken tries it a hundred times before it
@@ -958,7 +958,8 @@ day, with no agent run.
   `done`, 1 when `failed`, 130 when it was stopped or its following was interrupted. A failed
   triage leaves no judgment and a failed assessment leaves an affected verdict without one;
   the next run takes both again.
-- git needs the proxy on this machine: `HTTPS_PROXY=http://127.0.0.1:7890 lpexpert`.
+- Behind a proxy, name it in the environment: `HTTPS_PROXY=http://proxy:3128 lpexpert`. git
+  and the downloads, which go through `urllib`, both read it; so does the Claude CLI.
 - Each run keeps its attempts under `<data_dir>/runs/<id>/`: the prompt, the answer, the
   CLI's result object with its usage, and `events.jsonl`.
 
@@ -1464,12 +1465,50 @@ above.
 
 ## Project setup
 
+- Linux on x86_64: the Cuttlefish host package, the NDK, and the SDK's build tools come for
+  that host alone.
 - Python 3.14 or newer. The virtual environment lives in `.venv` and the package is
   installed editable with pip.
+- The programs run by name, and what needs each:
+
+  | Program | Needed for |
+  | --- | --- |
+  | `git` | The mirror of the CVE list and the ACK trees |
+  | `qemu-system-aarch64`, `qemu-img` | The emulator, where `[device] qemu` says |
+  | `javac` (a JDK), `openssl` | The runner APK and its key |
+  | `sfdisk` (util-linux), `lz4` | The disk and the vendor ramdisk |
+  | `adb` | Reaching the guest; lpexpert starts an adb server of its own, on port 5038 |
+  | `claude` | The Claude Code CLI, logged in; a backend that finds its sandbox off refuses to start |
+  | `bubblewrap`, `socat` | The sandbox of the CLI on Linux (*Sandbox*) |
+
+- QEMU. The emulator the knowledge was measured on is QEMU 11.1.4 with five commits of
+  lpexpert's over it, published as `https://github.com/orchlet/qemu-ack`, branch `lpexpert`.
+  Built from a fresh clone of that branch on 2026-12-10, with Ninja from a virtual
+  environment, by:
+
+  ```bash
+  git clone -b lpexpert https://github.com/orchlet/qemu-ack qemu
+  cd qemu && mkdir build/aarch64 && cd build/aarch64
+  ../../configure --target-list=aarch64-softmmu --disable-docs --disable-guest-agent \
+      --disable-sdl --disable-gtk --enable-slirp
+  make -j"$(nproc)"
+  ```
+
+  `build/aarch64` under a clone in the home directory is the default of `[device] qemu`. What
+  the build needs of the host: a C compiler, Ninja, Python with `venv`, and the development
+  files of glib 2.0, pixman, and libslirp, with `flex` and `bison`; what it can take from the
+  host it does, and the rest it downloads as meson subprojects. A QEMU from a distribution has
+  not been tried.
+- Room under `data_dir`: about 12 GB for the ACK clone with four worktrees, 3.7 GB for each
+  Cuttlefish image, 2 GB for the NDK, 0.3 GB for the SDK, and about 5 GB for each lab kept
+  (`labs`).
+- The network: android.googlesource.com, lore.kernel.org, source.android.com,
+  ci.android.com, and dl.google.com.
 - Packaging: hatchling with a src layout and a `py.typed` marker.
-- `orchlet` is not on PyPI, so `pyproject.toml` declares it as a `file://` direct
-  reference to its local checkout. If the checkout moves, update the path there and in
-  `.pre-commit-config.yaml`.
+- `orchlet` is not on PyPI: `pyproject.toml` names the archive of the commit of its
+  repository on GitHub that this project is tried against. By the archive and not by git:
+  a commit hook that installs it by git writes over the index of the worktree. To move to
+  another commit, change the URL there and in `.pre-commit-config.yaml`, and install again.
 - Pyright runs in strict mode. The configuration in `pyproject.toml` is also what Pylance
   uses once `.venv` is selected as the interpreter.
 - Tests use `unittest` and live in `tests/`.
@@ -1486,7 +1525,6 @@ pyright --warnings
 python -m unittest discover -s tests -v
 ```
 
-- After changing orchlet, re-run the install command. pip rebuilds it from the checkout.
 - Every commit runs `ruff format`, `ruff check`, and `pyright --warnings` through
   pre-commit, each in an isolated environment with pinned versions. Keep the hook
   dependencies aligned with `pyproject.toml`.

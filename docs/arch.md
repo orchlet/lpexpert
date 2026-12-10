@@ -167,8 +167,8 @@ Nothing is built for a device. The kernel of a release is the image Google built
 Cuttlefish image with the kernel spliced in, and it runs in QEMU under TCG, since the host is
 x86 and has nothing that runs an arm64 guest.
 
-The emulator is the clone of the user, on a branch of its own, with changes that make the guest
-faster. The guest may see nothing of them but time, and a guest that is right comes before one
+The emulator is QEMU on a branch of lpexpert's own (`orchlet/qemu-ack` on GitHub), with changes
+that make the guest faster. The guest may see nothing of them but time, and a guest that is right comes before one
 that is fast: before the first run of a lab on an emulator, and again when the emulator's binary
 changes, the lab checks the time of the guest under load, the counter, `CLOCK_MONOTONIC` and
 the sleeps, and refuses the emulator when it is not sound.

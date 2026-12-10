@@ -4,6 +4,12 @@ Newest first.
 
 ## 2026-12-10
 
+- What another machine needs is written down. The README has the requirements, how the
+  emulator is built from `orchlet/qemu-ack` (built from a fresh clone on this day), the
+  installation, and the commands. *Project setup* lists the programs that are run by name
+  with what needs each, the room and the network, and no longer the orchlet checkout of one
+  machine; the emulator is named by where it is published, not by the clone it was made in;
+  the proxy is an example, not this machine's.
 - `lpexpert image [N …]` fetches the Cuttlefish image and the host package of the builds
   named, or of those `[device] images` gives the branches when none is, and says what each
   is (its Android version, SDK, date, and the kernel it ships) from the build's `BUILD_INFO`
