@@ -10,7 +10,7 @@
 
 # 开发习惯
 1. 使用git
-2. 一个功能/feature/bugfix对应一个commit
+2. 一个功能/feature/bugfix对应一个commit，commit title应该都是{short phrase}:，比如bugfix:, feat:, doc:
 3. 每次修改都要在docs/changelog.md内记录，要言简意赅，避免长篇大论
 4. 先规划，再实现。整体架构和具体的实现细节，都要在docs目录下记录，放在docs/arch.md和docs/implementation.md里。
 5. 通用的经验和教训记录在docs/lessons.md里，避免犯同样的错误
