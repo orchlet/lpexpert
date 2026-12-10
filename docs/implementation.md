@@ -136,6 +136,21 @@ repository and the raw knowledge in the store.
   directory of that release. Nothing is copied into the directory of another, since whether
   it holds there is for a run there to say; a release changes little, so the prompt points
   the agent at the others of its branch instead.
+- **What was sorted by hand.** The 72 documents of `knowledge/devices/<release>/` were sorted
+  into the three layers on 2026-12-09 and 2026-12-10, outside the tool, before the first case
+  ran under this design: 89 of the kernel, 21 of the two images and 24 of the emulator. Agents
+  of the session that watches, not of a case, did it: each old document was cut by layer, and
+  what was not the kernel's was staged outside the repository; the staged facts were merged
+  into documents, one image at a time and then the machine, by cutting and pasting the old
+  text; the leads of the kernel's documents were polished; what six documents written under
+  the old design on the kernel of r32 hold was merged into the image's the same way, which
+  made four documents more. Checked
+  after each step: every number of a new document is in the staging or was in the old
+  document, a lead that points at another layer names the document by its title, and the gate
+  refuses nothing. Read by hand: the documents of the images whole, the leads of the other two
+  layers, and what the agents could not settle, which the documents say. Changed by hand: the
+  limit of processes of an app, which an image's document had for the image's and the kernel
+  takes from the memory it counts.
 - **What an agent is lent and told.** Every agent finds the whole tree as `knowledge/` in its
   working directory when it starts (`Knowledge.lend`). The section "# The knowledge" of its
   prompt names the four directories of its case and says of each what it holds and whether

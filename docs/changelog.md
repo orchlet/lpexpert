@@ -2,6 +2,19 @@
 
 Newest first.
 
+## 2026-12-10
+
+- The old knowledge sorted by hand into the three layers. The 72 documents under
+  `knowledge/devices/` are gone: 89 stand under `knowledge/kernel/<release>/`, 21 under the
+  two images of `knowledge/android/` and 24 under `knowledge/device/emulator/lpexpert/`. A
+  fact stays in the directory of the release where it was measured, and a document of an
+  image or of the machine says on which kernel it was measured. The text is the old text,
+  cut and merged; the leads that point at another layer name its documents by their titles.
+  The six documents that the run of CVE-2026-43284 on r32 left under the old layout are
+  merged into the image's.
+- Two lessons: agents of the session that watches and the agent of a run share the rate
+  limit of the account, and what is only on disk is one reboot from gone.
+
 ## 2026-12-09
 
 - A queue and a daemon. `lpexpert`, `analyze` and `exploit` no longer run a stage

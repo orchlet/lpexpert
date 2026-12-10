@@ -327,3 +327,12 @@
   the test that takes it, and end a test with what it may have left: its tasks stopped, its
   daemons gone.
 - `limit` is a word of SQL: a column so named is a syntax error wherever it is named.
+- The agents of a run and the agents of whoever watches it share one account, and the
+  account's rate limit. Six agents of the session that watches, started at once while the
+  agent of a run worked, brought HTTP 429 on the first of them. Few agents at a time on one
+  token, and none that the run does not need.
+- What is only on disk is one reboot from gone. The worktree and the staging were under
+  `/tmp`, the host of the virtual machine rebooted, and the boot emptied `/tmp`: hours of work
+  that was not committed were rebuilt from the transcripts of the agents, which record every
+  call they made. Keep the worktree and the scratch under the home directory, and commit to
+  the branch as each step lands.
