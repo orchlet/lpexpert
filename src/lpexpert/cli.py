@@ -381,12 +381,13 @@ def worked(config: Config, store: Store, task: daemon.Task) -> int:
     return work(config, store, trees, task.cves, task.limit)
 
 
-def run_task(config: Config, id: int) -> int:
+def run_task(config: Config, file: Path, id: int) -> int:
     """Run the task the daemon started this process for, alone: one task runs at a time,
-    whatever became of the daemon."""
+    whatever became of the daemon. It runs under its own configuration, and no other."""
     store = Store(config.data_dir / "lpexpert.db")
     named = store.tasks.task(id)
     assert named.state == daemon.RUNNING, f"task {id} is {named.state}, not running"
+    assert named.config == file, f"task {id} was handed in with {named.config}, not {file}"
     configure(named.verbose)
     return daemon.perform(
         store.tasks,
@@ -408,7 +409,7 @@ def handed(
     """Put work in the daemon's queue, see to it that a daemon runs it, and show the task
     until it ends."""
     stage = daemon.EXPLOIT if command == "exploit" else daemon.ANALYZE
-    task, new = store.tasks.hand_in(stage, cves, limit, verbose)
+    task, new = store.tasks.hand_in(stage, cves, limit, verbose, file)
     if not new:
         print(f"Handed in already, as task {task.id}.", file=sys.stderr)
     where = daemon.place(config.data_dir)
@@ -538,9 +539,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return stop(store, where, args.id)
         elif args.command == "daemon":
             configure(False)
-            return daemon.serve(store.tasks, where, config.daemon.hours(), file)
+            return daemon.serve(store.tasks, where, config.daemon.hours())
         elif args.command == "task":
-            return run_task(config, args.id)
+            return run_task(config, file, args.id)
         elif args.command == "update":
             trees = KernelTrees(config.data_dir / "ack", config.kernel, store)
             update(config, store, trees)

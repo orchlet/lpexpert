@@ -364,7 +364,9 @@ class HandingInTests(unittest.TestCase):
             (2, 1, FAILED, "2 attempts failed; run again to retry them"),
         ):
             with self.subTest(failed=failed):
-                task, _ = self.store.tasks.hand_in("exploit", ["CVE-2026-5"], None, True)
+                task, _ = self.store.tasks.hand_in(
+                    "exploit", ["CVE-2026-5"], None, True, Path(self.config)
+                )
                 self.store.tasks.take()
                 with (
                     patch("lpexpert.cli.worked", return_value=failed),
@@ -375,20 +377,20 @@ class HandingInTests(unittest.TestCase):
                 self.assertEqual((ended.state, ended.code, ended.note), (state, code, note))
                 self.assertEqual(said.getvalue(), "" if not failed else f"{note}\n")
         # Interrupted, the process says nothing of the task: the daemon says whether it was stopped.
-        task, _ = self.store.tasks.hand_in("analyze", [], None, False)
+        task, _ = self.store.tasks.hand_in("analyze", [], None, False, Path(self.config))
         self.store.tasks.take()
         with patch("lpexpert.cli.worked", side_effect=KeyboardInterrupt):
             self.assertEqual(main(["-c", self.config, "task", str(task.id)]), 130)
         self.assertEqual(self.store.tasks.task(task.id).state, RUNNING)
 
     def test_the_process_of_a_task_that_does_not_run_is_refused(self):
-        self.store.tasks.hand_in("exploit", [], None, False)
+        self.store.tasks.hand_in("exploit", [], None, False, Path(self.config))
         with self.assertRaisesRegex(AssertionError, "task 1 is waiting, not running"):
             main(["-c", self.config, "task", "1"])
 
     def test_tasks_are_stopped_by_their_ids_or_all_together(self):
         for cve in ("CVE-2026-5", "CVE-2026-6", "CVE-2026-7"):
-            self.store.tasks.hand_in("exploit", [cve], None, False)
+            self.store.tasks.hand_in("exploit", [cve], None, False, Path(self.config))
         # The oldest runs. Its process has no daemon to interrupt it.
         taken = self.store.tasks.take()
         assert taken is not None and taken.id == 1
@@ -417,7 +419,7 @@ class HandingInTests(unittest.TestCase):
         return said.getvalue()
 
     def test_tasks_are_listed_with_whether_a_daemon_runs(self):
-        self.store.tasks.hand_in("analyze", [], 2, False)
+        self.store.tasks.hand_in("analyze", [], 2, False, Path(self.config))
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             self.assertEqual(main(["-c", self.config, "tasks"]), 0)

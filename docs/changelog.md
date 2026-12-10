@@ -12,6 +12,11 @@ Newest first.
   cut and merged; the leads that point at another layer name its documents by their titles.
   The six documents that the run of CVE-2026-43284 on r32 left under the old layout are
   merged into the image's.
+- A task runs under the configuration file it was handed in with. The daemon had started
+  every process of a task under its own configuration, so that work handed in through a
+  second file on the same data directory ran under the first. `task` keeps the file, by its
+  absolute path; the same work under another file is other work; a process started under
+  another file than its task's is refused.
 - Two lessons: agents of the session that watches and the agent of a run share the rate
   limit of the account, and what is only on disk is one reboot from gone.
 

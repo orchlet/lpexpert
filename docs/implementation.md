@@ -11,12 +11,13 @@ while some are left; handing out work sees to it that a daemon lives and starts 
 does. `lpexpert.daemon` holds it.
 
 - **A task** is what one command would have done: the stage (`analyze` or `exploit`), its CVEs
-  and its limit, with the verbosity of the command that handed it in. It is a row of `task`
-  in the store, schema 8.
+  and its limit, with the verbosity and the configuration file of the command that handed it
+  in. It is a row of `task` in the store, schema 8.
 
   | Column | What |
   | --- | --- |
   | `stage`, `cves`, `at_most`, `verbose` | What was handed in; `cves` is JSON, `at_most` is the command's `--limit`, null for none |
+  | `config` | The configuration file the task was handed in with, by its absolute path |
   | `state` | `waiting`, `running`, `done`, `failed` or `stopped` |
   | `note`, `code` | How it ended, where that takes words: how many attempts failed, the error, or why its process ended without saying |
   | `log` | Where its output begins in the daemon's log, written at every start of the task |
@@ -28,7 +29,7 @@ does. `lpexpert.daemon` holds it.
   stopped from `waiting` or `running`, and paused from `running` back to `waiting`. Tasks are
   taken oldest first, so a paused one, which keeps its row, is the first taken again. Work
   handed in again while the same work is unfinished hands in nothing: the task there is
-  followed.
+  followed. The same work under another configuration file is other work.
 - **Who says a task ended.** Three write the state of a task, and each keeps to its own:
   - the command that hands in: `waiting`, and `stopped` by `lpexpert stop`;
   - the daemon: `running` when it takes a task, `waiting` when it pauses one for the quiet
@@ -46,8 +47,12 @@ does. `lpexpert.daemon` holds it.
   it. The daemon is a small loop that starts, watches and interrupts processes: a stage that
   dies takes no daemon with it.
 - **The process of a task**, `lpexpert task N` (`cli.run_task`), a command the daemon alone
-  gives. It holds `runner.lock` while it works (`daemon.perform`), so that one task runs at
-  a time whatever became of the daemon that started it; it waits for the lock when the
+  gives. It is started under the configuration file of its task, and refuses one handed in
+  with another (`daemon.runner`, `cli.run_task`): a daemon started by one configuration runs
+  the tasks of every configuration on the same data directory under their own. The daemon's
+  own configuration serves for the quiet hours alone. It holds `runner.lock` while it works
+  (`daemon.perform`), so that one task runs at a time whatever became of the daemon that
+  started it; it waits for the lock when the
   process of a task whose daemon died is still at work. It does what the command did before
   (`cli.worked`): bring the sources up to date, then the stage, in the verbosity the task was
   handed in with; and it prints `N attempts failed; run again to retry them` on a failure.

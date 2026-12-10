@@ -336,3 +336,7 @@
   that was not committed were rebuilt from the transcripts of the agents, which record every
   call they made. Keep the worktree and the scratch under the home directory, and commit to
   the branch as each step lands.
+- A task is what a command would have done, and the configuration file the command was given
+  is part of it: a daemon that had started every task under its own configuration would have
+  run the work handed in through a second file of the same data directory under the first.
+  Found the day before the first real use, when two such files were about to be used.

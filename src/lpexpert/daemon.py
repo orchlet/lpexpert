@@ -112,9 +112,11 @@ class DaemonSettings(BaseModel):
 
 @dataclass(frozen=True)
 class Task:
-    """One piece of work handed in, a stage for some CVEs, and how it stands or ended."""
+    """One piece of work handed in, a stage for some CVEs, and how it stands or ended. It is
+    run under the configuration file it was handed in with, whichever daemon takes it."""
 
     id: int
+    config: Path
     stage: str
     cves: tuple[str, ...]
     limit: int | None
@@ -136,6 +138,7 @@ class Task:
 TASKS = """
 CREATE TABLE IF NOT EXISTS task (
     id INTEGER PRIMARY KEY,
+    config TEXT NOT NULL,
     stage TEXT NOT NULL,
     cves TEXT NOT NULL,
     at_most INTEGER,
@@ -151,7 +154,8 @@ CREATE TABLE IF NOT EXISTS task (
 """
 
 _TASK = (
-    "id, stage, cves, at_most, verbose, state, note, code, log, created_at, started_at, ended_at"
+    "id, config, stage, cves, at_most, verbose, state, note, code, log, created_at, started_at,"
+    " ended_at"
 )
 
 
@@ -162,6 +166,7 @@ def _now() -> str:
 def _task(row: tuple[object, ...]) -> Task:
     (
         id,
+        config,
         stage,
         cves,
         limit,
@@ -176,6 +181,7 @@ def _task(row: tuple[object, ...]) -> Task:
     ) = row
     return Task(
         cast(int, id),
+        Path(cast(str, config)),
         cast(str, stage),
         tuple(cast(list[str], loads(cast(str, cves)))),
         cast(int | None, limit),
@@ -215,22 +221,24 @@ class Tasks:
         return _task(tuple(row))
 
     def hand_in(
-        self, stage: str, cves: Sequence[str], limit: int | None, verbose: bool
+        self, stage: str, cves: Sequence[str], limit: int | None, verbose: bool, config: Path
     ) -> tuple[Task, bool]:
-        """Put work in the queue, unless the same work waits there or runs; the task, and
-        whether it is new."""
+        """Put work in the queue, unless the same work under the same configuration waits
+        there or runs; the task, and whether it is new. The configuration is kept by its
+        absolute path, so that two names of one file are one."""
+        named = str(config.resolve())
         with self._db() as db:
             row = db.execute(
-                f"SELECT {_TASK} FROM task WHERE stage = ? AND cves = ? AND at_most IS ?"
-                f" AND state IN ('{WAITING}', '{RUNNING}')",
-                (stage, dumps(list(cves)), limit),
+                f"SELECT {_TASK} FROM task WHERE config = ? AND stage = ? AND cves = ?"
+                f" AND at_most IS ? AND state IN ('{WAITING}', '{RUNNING}')",
+                (named, stage, dumps(list(cves)), limit),
             ).fetchone()
             if row is not None:
                 return _task(tuple(row)), False
             done = db.execute(
-                "INSERT INTO task (stage, cves, at_most, verbose, state, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (stage, dumps(list(cves)), limit, verbose, WAITING, _now()),
+                "INSERT INTO task (config, stage, cves, at_most, verbose, state, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (named, stage, dumps(list(cves)), limit, verbose, WAITING, _now()),
             )
             assert done.lastrowid is not None, "a row was inserted"
             return self._one(db, int(done.lastrowid)), True
@@ -400,12 +408,14 @@ def command(config: Path, *words: str) -> list[str]:
     return [sys.executable, "-m", "lpexpert", "--config", str(config), *words]
 
 
-def runner(config: Path) -> Callable[[Task], Process]:
-    """Starts the process of a task: the CLI's own interpreter running the module, told the
-    task by its id, with the daemon's output for its own."""
+def runner() -> Callable[[Task], Process]:
+    """Starts the process of a task: the CLI's own interpreter running the module under the
+    task's own configuration, told the task by its id, with the daemon's output for its own."""
 
     def started(task: Task) -> Process:
-        return subprocess.Popen(command(config, "task", str(task.id)), stdin=subprocess.DEVNULL)
+        return subprocess.Popen(
+            command(task.config, "task", str(task.id)), stdin=subprocess.DEVNULL
+        )
 
     return started
 
@@ -531,9 +541,9 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def serve(tasks: Tasks, where: Path, quiet: Quiet | None, config: Path) -> int:
+def serve(tasks: Tasks, where: Path, quiet: Quiet | None) -> int:
     """Be the daemon of the queue: run its tasks one at a time until none waits."""
-    return Daemon(tasks, where, quiet, config).serve()
+    return Daemon(tasks, where, quiet).serve()
 
 
 class Daemon:
@@ -547,7 +557,6 @@ class Daemon:
         tasks: Tasks,
         where: Path,
         quiet: Quiet | None,
-        config: Path,
         *,
         spawn: Callable[[Task], Process] | None = None,
         now: Callable[[], datetime] | None = None,
@@ -557,7 +566,7 @@ class Daemon:
         self.tasks = tasks
         self.where = where
         self.quiet = quiet
-        self.spawn = spawn if spawn is not None else runner(config)
+        self.spawn = spawn if spawn is not None else runner()
         self.now = now if now is not None else _utc_now
         self.tick = tick
         self.grace = grace

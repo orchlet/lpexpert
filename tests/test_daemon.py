@@ -16,6 +16,7 @@ import unittest
 from collections.abc import Callable
 from datetime import datetime, time as of_day, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from pydantic import ValidationError
 
@@ -37,10 +38,12 @@ from lpexpert.daemon import (
     Quiet,
     Task,
     Tasks,
+    command,
     ensure,
     follow,
     lives,
     perform,
+    runner,
 )
 from lpexpert.store import Store
 
@@ -182,9 +185,10 @@ class WithQueue(unittest.TestCase):
         self.where = self.root / "daemon"
         self.where.mkdir()
         self.config = self.root / "lpexpert.toml"
+        self.config.write_text("")
 
     def handed(self, cve: str = "CVE-2026-5", stage: str = EXPLOIT) -> int:
-        task, _ = self.tasks.hand_in(stage, [cve], None, False)
+        task, _ = self.tasks.hand_in(stage, [cve], None, False, self.config)
         return task.id
 
     def taken(self) -> Task:
@@ -205,7 +209,7 @@ class WithQueue(unittest.TestCase):
 class QueueTests(WithQueue):
     def test_work_is_taken_oldest_first_and_ended_by_what_its_process_says(self):
         first, second = self.handed(), self.handed(cve="CVE-2026-6")
-        third, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-7"], 3, True)
+        third, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-7"], 3, True, self.config)
         self.assertEqual((self.taken().id, self.taken().id), (first, second))
         self.assertIsNone(self.tasks.task(first).ended_at)
         # Ended from running alone: a second word on a task changes nothing.
@@ -228,19 +232,35 @@ class QueueTests(WithQueue):
         )
 
     def test_the_same_work_is_not_handed_in_twice_while_it_waits_or_runs(self):
-        task, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5", "CVE-2026-6"], None, False)
+        task, new = self.tasks.hand_in(
+            EXPLOIT, ["CVE-2026-5", "CVE-2026-6"], None, False, self.config
+        )
         self.assertTrue(new)
-        self.assertEqual(self.taken().id, task.id)
-        again, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5", "CVE-2026-6"], None, True)
+        self.assertEqual((task.config, self.taken().id), (self.config.resolve(), task.id))
+        again, new = self.tasks.hand_in(
+            EXPLOIT, ["CVE-2026-5", "CVE-2026-6"], None, True, self.config
+        )
         self.assertEqual((again.id, new), (task.id, False))
         # Other work is handed in, and the same work again once it ended.
-        other, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-6", "CVE-2026-5"], None, False)
+        other, new = self.tasks.hand_in(
+            EXPLOIT, ["CVE-2026-6", "CVE-2026-5"], None, False, self.config
+        )
         self.assertTrue(new)
         self.tasks.end(task.id, DONE)
         self.tasks.take()
         self.tasks.end(other.id, DONE)
-        once_more, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5", "CVE-2026-6"], None, False)
+        once_more, new = self.tasks.hand_in(
+            EXPLOIT, ["CVE-2026-5", "CVE-2026-6"], None, False, self.config
+        )
         self.assertEqual((once_more.id, new), (task.id + 2, True))
+
+    def test_the_same_work_under_another_configuration_is_other_work(self):
+        task, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False, self.config)
+        self.assertTrue(new)
+        other_file = self.root / "another.toml"
+        other_file.write_text(self.config.read_text())
+        other, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False, other_file)
+        self.assertEqual((other.id, new, other.config), (task.id + 1, True, other_file.resolve()))
 
     def test_a_task_is_stopped_from_waiting_or_running_alone(self):
         waiting, running = self.handed(), self.handed(cve="CVE-2026-6")
@@ -294,7 +314,19 @@ class QueueTests(WithQueue):
         ):
             with self.subTest(cves=cves):
                 task = Task(
-                    1, stage, tuple(cves), None, False, WAITING, None, None, None, "", None, None
+                    1,
+                    Path("lpexpert.toml"),
+                    stage,
+                    tuple(cves),
+                    None,
+                    False,
+                    WAITING,
+                    None,
+                    None,
+                    None,
+                    "",
+                    None,
+                    None,
                 )
                 self.assertEqual(str(task), named)
 
@@ -400,7 +432,6 @@ class DaemonTests(WithQueue):
             self.tasks,
             self.where,
             quiet,
-            self.config,
             spawn=starter,
             now=(clock or Clock(at(10))).now,
             tick=tick,
@@ -596,12 +627,7 @@ class ProcessTests(WithQueue):
         first, second = self.handed(), self.handed(cve="CVE-2026-6")
         (self.where / LOG).write_text("")
         daemon = Daemon(
-            self.tasks,
-            self.where,
-            None,
-            self.config,
-            spawn=self.sleepers("awake", 60, 0.3),
-            tick=0.05,
+            self.tasks, self.where, None, spawn=self.sleepers("awake", 60, 0.3), tick=0.05
         )
         stopper = self.told(first, self.stopped(first))
         stopper.start()
@@ -623,13 +649,7 @@ class ProcessTests(WithQueue):
         first = self.handed()
         (self.where / LOG).write_text("")
         daemon = Daemon(
-            self.tasks,
-            self.where,
-            None,
-            self.config,
-            spawn=self.sleepers("deaf", 60),
-            tick=0.05,
-            grace=1.0,
+            self.tasks, self.where, None, spawn=self.sleepers("deaf", 60), tick=0.05, grace=1.0
         )
         stopper = self.told(first, self.stopped(first))
         stopper.start()
@@ -646,9 +666,7 @@ class ProcessTests(WithQueue):
             self.addCleanup(signal.signal, number, handler)
         first, second = self.handed(), self.handed(cve="CVE-2026-6")
         (self.where / LOG).write_text("")
-        daemon = Daemon(
-            self.tasks, self.where, None, self.config, spawn=self.sleepers("awake", 60), tick=0.05
-        )
+        daemon = Daemon(self.tasks, self.where, None, spawn=self.sleepers("awake", 60), tick=0.05)
         teller = self.told(first, lambda: os.kill(os.getpid(), signal.SIGTERM))
         teller.start()
         started = time.monotonic()
@@ -694,7 +712,7 @@ class FollowTests(WithQueue):
     def begun(self, cve: str = "CVE-2026-5") -> Task:
         """A task that runs: its output began after what the log held, and it printed a line
         since."""
-        task, _ = self.tasks.hand_in(EXPLOIT, [cve], None, False)
+        task, _ = self.tasks.hand_in(EXPLOIT, [cve], None, False, self.config)
         self.assertEqual(self.taken().id, task.id)
         self.tasks.start(task.id, self.log.stat().st_size)
         with self.log.open("a") as log:
@@ -715,7 +733,7 @@ class FollowTests(WithQueue):
                 self.assertEqual(self.shown(task.id, state, "its last line")[0], code)
 
     def test_a_task_that_waits_is_said_to_wait_and_shown_once_it_runs(self):
-        task, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False)
+        task, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False, self.config)
 
         def run() -> None:
             time.sleep(0.2)
@@ -736,7 +754,7 @@ class FollowTests(WithQueue):
         self.assertEqual(shown.getvalue(), "Task 1 waits: the exploit of CVE-2026-5.\nat last\n")
 
     def test_a_task_taken_again_is_shown_from_its_new_start(self):
-        task, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False)
+        task, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False, self.config)
 
         def run() -> None:
             self.tasks.take()
@@ -894,6 +912,16 @@ class EnsureTests(WithQueue):
         self.assertFalse(lives(self.where))
 
 
+class RunnerTests(WithQueue):
+    def test_the_process_of_a_task_is_started_under_its_own_configuration(self):
+        id = self.handed()
+        with patch.object(subprocess, "Popen") as started:
+            runner()(self.tasks.task(id))
+        started.assert_called_once_with(
+            command(self.config.resolve(), "task", str(id)), stdin=subprocess.DEVNULL
+        )
+
+
 class WholeTests(unittest.TestCase):
     """The command that hands work in, the daemon and the process of a task, each a process of
     its own. The work fails at once in them, since the configuration names no repository:
@@ -972,6 +1000,35 @@ class WholeTests(unittest.TestCase):
         self.assertIn("CVE-2026-5", listed)
         self.assertIn("git clone", listed)
         self.assertEqual(len(self.tasks.ended(5)), 1)
+
+    def test_a_task_runs_under_the_configuration_it_was_handed_in_with(self):
+        # Handed in through another file, waiting for the daemon that the first file starts.
+        first = self.configured(None)
+        other = self.configured(None)
+        other_task, new = self.tasks.hand_in(EXPLOIT, ["CVE-2026-6"], None, False, other)
+        self.assertTrue(new)
+        with contextlib.redirect_stderr(io.StringIO()):
+            code = cli.main(["-c", str(first), "exploit", "--cve", "CVE-2026-5"])
+        self.assertEqual(code, 1)
+        own, late = self.tasks.task(other_task.id), self.tasks.task(2)
+        self.assertEqual(
+            (own.config, late.config, own.state, late.state),
+            (other.resolve(), first.resolve(), FAILED, FAILED),
+        )
+        # Both met the same missing repository: neither was refused its configuration.
+        self.assertEqual(own.note, late.note)
+        self.assertIn("git clone", own.note or "")
+
+    def test_a_task_is_refused_to_a_process_started_under_another_configuration(self):
+        config = self.configured(None)
+        task, _ = self.tasks.hand_in(EXPLOIT, ["CVE-2026-5"], None, False, config)
+        taken = self.tasks.take()
+        assert taken is not None
+        self.assertEqual(taken.id, task.id)
+        other = self.configured(None)
+        with self.assertRaises(AssertionError):
+            cli.main(["-c", str(other), "task", str(task.id)])
+        self.assertEqual(self.tasks.task(task.id).state, RUNNING)
 
     def test_a_task_is_stopped_while_its_process_waits_and_the_daemon_exits(self):
         # The quiet hours hold for a few seconds: the daemon waits them out before it takes

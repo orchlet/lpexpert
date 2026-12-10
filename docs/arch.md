@@ -363,11 +363,13 @@ with the work going on in the daemon, so that work can be handed in at any time 
 terminal. The daemon takes tasks one at a time, in the order they were handed in. It exits when
 none waits, and keeps receiving tasks while some are left.
 
-A task is what one command would have done: the stage, its CVEs and its limit. One task runs at
-a time on the machine, since the cases share the kernel trees, the labs and the store: the queue
-is there for convenience, not for throughput.
+A task is what one command would have done: the stage, its CVEs and its limit, under the
+configuration file the command was given. One task runs at a time on the machine, since the cases
+share the kernel trees, the labs and the store: the queue is there for convenience, not for
+throughput.
 
-Each task runs in a process of its own, which the daemon starts. The stage runs as the command
+Each task runs in a process of its own, which the daemon starts under the task's own
+configuration file, whichever configuration started the daemon. The stage runs as the command
 ran it, a stage that dies takes no daemon with it, and the daemon stays a small loop that
 starts, watches and interrupts processes. What the daemon and its tasks print goes to one log,
 `daemon.log`, and the command that follows a task prints the task's part of it.
