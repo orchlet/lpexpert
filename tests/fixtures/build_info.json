@@ -1,0 +1,6 @@
+{
+  "bid": "15581820",
+  "branch": "aosp-android-latest-release",
+  "build_prop": "####################################\n# from generate-common-build-props\nro.build.version.sdk=36\nro.build.version.release=16\nro.build.version.security_patch=2025-12-05\nro.build.date=Sat Jun  6 15:41:31 UTC 2026\nro.build.type=userdebug",
+  "sync_finish_time": 1780760472.472549
+}

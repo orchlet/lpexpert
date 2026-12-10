@@ -10,6 +10,8 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict
+
 from . import gki
 from .archives import untar, unzip
 
@@ -18,8 +20,20 @@ logger = logging.getLogger(__name__)
 TARGET = "aosp_cf_arm64_only_phone"
 BUILD = f"{TARGET}-userdebug"
 HOST_PACKAGE = "cvd-host_package-x86_64.tar.gz"
+# Two small files of the build, under its ``-userdebug`` target: the properties of its system
+# image, and the version of the kernel it ships.
+BUILD_INFO = "BUILD_INFO"
+KERNEL_VERSION = "kernel_version.txt"
 # Cuttlefish's own AVB key: the device is unlocked and verifies with it.
 KEY = "etc/cvd_avb_testkey_rsa4096.pem"
+
+
+class _Info(BaseModel):
+    """What a build's ``BUILD_INFO`` says, in the properties it lists."""
+
+    model_config = ConfigDict(extra="ignore", frozen=True)
+
+    build_prop: str
 
 
 class Image:
@@ -45,6 +59,19 @@ class Image:
         untar(packed, self.host)
         zipped.unlink()
         packed.unlink()
+
+    def describe(self) -> str:
+        """What the build is: its Android version, when it was built, and the kernel it ships.
+        The two files that say so are fetched where they are not there and kept."""
+        info = _Info.model_validate_json(
+            gki.artifact(self.build, BUILD, BUILD_INFO, self.home).read_bytes()
+        )
+        props = dict(line.split("=", 1) for line in info.build_prop.splitlines() if "=" in line)
+        kernel = gki.artifact(self.build, BUILD, KERNEL_VERSION, self.home).read_text().strip()
+        return (
+            f"Android {props['ro.build.version.release']} (SDK {props['ro.build.version.sdk']}),"
+            f" built {props['ro.build.date']}, with kernel {kernel}"
+        )
 
     def tool(self, name: str, *args: str | Path) -> str:
         """Run one of the host package's tools and return what it printed."""

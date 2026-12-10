@@ -322,7 +322,13 @@ Built on 2026-12-02, after a plan of the same day; what is measured here is from
   android16-6.12-2025-09 branch). The 2025-12 and 2026-09 branches are KMI android16-6 and have
   no image: with this one the kernel panics in `gunyah_init`, or its first module fails on
   `module_layout`, so a CVE on them has no device. `lpexpert.cuttlefish.Image` fetches both
-  archives once into `<data_dir>/android/cuttlefish/<build>/` (3.7 GB).
+  archives once into `<data_dir>/android/cuttlefish/<build>/` (3.7 GB); `lpexpert image` does
+  it before any lab needs one. It then says what the build is, from two small files of the
+  build under its `-userdebug` target, kept beside the archives: `BUILD_INFO`, whose
+  `build_prop` names the Android version and the SDK, and `kernel_version.txt`, the kernel the
+  image ships. A build number is found on ci.android.com, on the grid of the branch
+  (`aosp-android-latest-release` for both of these) under target
+  `aosp_cf_arm64_only_phone-userdebug`.
 - **GKI release.** The artifacts of build `kernel_bid` of target `kernel_aarch64`: `boot.img`
   with the kernel, `system_dlkm.erofs.img` with its modules, `System.map`, and the
   configuration as `kernel_aarch64_dot_config`. The viewer page of an artifact embeds a signed
@@ -922,6 +928,7 @@ day, with no agent run.
 | `lpexpert analyze --cve ID` | The same for the named CVEs alone, whatever verdict they have. |
 | `lpexpert exploit` | Hand to the queue: for every CVE that is affected on a branch and whose LPE potential asks for one, have agents write, evaluate, and reflect on an exploit for the last affected release, in rounds; at most `--limit` per branch. Followed until it ends. |
 | `lpexpert exploit --cve ID` | The same for the named CVEs only, whatever their potential, on every branch they were affected on. |
+| `lpexpert image [N …]` | Fetch the Cuttlefish image and the host package of each build named, or of those `[device] images` gives the branches when none is, and say what each is: its Android version, when it was built, and the kernel it ships. |
 | `lpexpert tasks` | Say whether the daemon runs, and list the tasks. |
 | `lpexpert stop [N …]` | Stop the tasks named, or every task not ended. |
 | `lpexpert report` | One line per CVE with a column per branch; `--branch`, `--potential`, `--limit`, `--json`. |

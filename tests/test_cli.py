@@ -30,6 +30,24 @@ BUILT = Evidence("config", "CONFIG_NET", "y")
 AFFECTED_HERE = Triage(AFFECTED, None, "high", "The branch has the bug.", [CODE, BUILT])
 
 
+class _Fetched:
+    """An image that needs no network: it says which build it is when it is described."""
+
+    def __init__(self, home: Path, build: int) -> None:
+        self.home = home / str(build)
+        self.build = build
+        self.prepared = False
+
+    def prepare(self) -> None:
+        self.prepared = True
+
+    def describe(self) -> str:
+        return f"Android of {self.build}"
+
+    def __str__(self) -> str:
+        return f"Cuttlefish build {self.build}"
+
+
 def output(*argv: str) -> str:
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured):
@@ -264,6 +282,32 @@ class CliTests(unittest.TestCase):
         )
         self.assertFalse(any(rule.startswith("Bash(") for rule in reviewer.allowed_tools))
         self.assertTrue(any(rule.startswith("Bash(") for rule in writer.allowed_tools))
+
+    def test_an_image_is_fetched_for_the_builds_named_or_for_those_of_the_branches(self):
+        made: list[_Fetched] = []
+
+        class Fetched(_Fetched):
+            def __init__(self, home: Path, build: int) -> None:
+                super().__init__(home, build)
+                made.append(self)
+
+        with patch.object(cli, "Image", Fetched):
+            said = output("-c", self.config, "image")
+        self.assertEqual([image.build for image in made], [15581820, 17087704])
+        self.assertTrue(all(image.prepared for image in made))
+        self.assertIn(
+            "Cuttlefish build 17087704: Android of 17087704\n"
+            f"  In {self.root / 'data' / 'android' / 'cuttlefish' / '17087704'}"
+            " for android17-6.18-2026-09.",
+            said,
+        )
+        made.clear()
+        with patch.object(cli, "Image", Fetched):
+            said = output("-c", self.config, "image", "99", "15581820", "99")
+        self.assertEqual([image.build for image in made], [99, 15581820])
+        # A build of no branch is named without one, and each build once.
+        self.assertIn(f"  In {self.root / 'data' / 'android' / 'cuttlefish' / '99'}.\n", said)
+        self.assertNotIn("17087704", said)
 
     def test_show_prints_each_verdict_with_its_grounds_and_assessment(self):
         self.verdict("CVE-2026-1", "b1", AFFECTED_HERE)

@@ -4,6 +4,11 @@ Newest first.
 
 ## 2026-12-10
 
+- `lpexpert image [N …]` fetches the Cuttlefish image and the host package of the builds
+  named, or of those `[device] images` gives the branches when none is, and says what each
+  is (its Android version, SDK, date, and the kernel it ships) from the build's `BUILD_INFO`
+  and `kernel_version.txt`. Before, an image was had only from the first boot of a lab,
+  inside a run that spends tokens, and what a build number stood for was found by hand.
 - orchlet is taken from the archive of its repository on GitHub, at the commit this project
   is tried against (`c0726ac`), in `pyproject.toml` and in the configuration of pre-commit;
   the README links the repository. It was named by a path of one machine, so the project

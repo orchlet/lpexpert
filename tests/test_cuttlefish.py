@@ -1,3 +1,4 @@
+import shutil
 import socket
 import struct
 import tempfile
@@ -5,7 +6,7 @@ import time
 import unittest
 from pathlib import Path
 
-from lpexpert.cuttlefish import Hub, message
+from lpexpert.cuttlefish import BUILD_INFO, KERNEL_VERSION, Hub, Image, message
 
 
 def exact(sock: socket.socket, size: int) -> bytes:
@@ -77,6 +78,20 @@ class HubTests(unittest.TestCase):
 
     def test_a_message_names_its_size(self):
         self.assertEqual(message(b"503\n"), struct.pack("<II", Hub.UPDATE | 1 << 31, 4) + b"503\n")
+
+
+class ImageTests(unittest.TestCase):
+    def test_an_image_says_which_android_it_is_and_which_kernel_it_ships(self):
+        with tempfile.TemporaryDirectory() as home:
+            kept = Path(home) / "15581820"
+            kept.mkdir()
+            shutil.copy(Path(__file__).with_name("fixtures") / "build_info.json", kept / BUILD_INFO)
+            (kept / KERNEL_VERSION).write_text("6.12.38-android16-5-g501f58f107ab-ab13974591-4k\n")
+            self.assertEqual(
+                Image(Path(home), 15581820).describe(),
+                "Android 16 (SDK 36), built Sat Jun  6 15:41:31 UTC 2026, with kernel"
+                " 6.12.38-android16-5-g501f58f107ab-ab13974591-4k",
+            )
 
 
 if __name__ == "__main__":

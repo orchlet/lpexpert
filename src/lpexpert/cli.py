@@ -27,6 +27,7 @@ from .claude import (
 )
 from .claude import lent as with_lent
 from .config import Config, load_config
+from .cuttlefish import Image
 from .git import GitError
 from .kernel import KernelTrees
 from .logging import configure
@@ -54,6 +55,20 @@ def update(config: Config, store: Store, trees: KernelTrees) -> None:
     """Bring the CVE records and the kernel trees up to date."""
     lore.sync(config.data_dir / MIRROR, config.lore, store)
     trees.update()
+
+
+def fetched(config: Config, builds: Sequence[int]) -> None:
+    """Fetch the Cuttlefish image of every build named, or of those the branches are given
+    when none is, and say what each is."""
+    console = Console()
+    given = config.device.images
+    for build in sorted({*builds} if builds else set(given.values())):
+        image = Image(config.data_dir / "android" / "cuttlefish", build)
+        image.prepare()
+        branches = [branch for branch, named in given.items() if named == build]
+        console.print(f"{image}: {image.describe()}", markup=False, soft_wrap=True)
+        whose = f" for {', '.join(branches)}" if branches else ""
+        console.print(f"  In {image.home}{whose}.", markup=False, soft_wrap=True)
 
 
 def backend(config: Config) -> Callable[..., ClaudeBackend]:
@@ -325,6 +340,16 @@ def parser() -> argparse.ArgumentParser:
         description="Without a command: analyze what is open, in the daemon's queue.",
     )
     commands.add_parser("update", help="mirror the CVE list and the kernel trees")
+    fetching = commands.add_parser(
+        "image", help="fetch the Cuttlefish image of a build, and say what it is"
+    )
+    fetching.add_argument(
+        "build",
+        type=int,
+        nargs="*",
+        metavar="N",
+        help="builds of aosp_cf_arm64_only_phone-userdebug; none named: those of [device] images",
+    )
     commands.add_parser("tasks", help="list the tasks handed in, and say whether the daemon runs")
     stopping = commands.add_parser("stop", help="stop tasks: those named, or every task not ended")
     stopping.add_argument("id", type=int, nargs="*", metavar="N")
@@ -545,6 +570,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.command == "update":
             trees = KernelTrees(config.data_dir / "ack", config.kernel, store)
             update(config, store, trees)
+        elif args.command == "image":
+            fetched(config, args.build)
         elif args.command is None:
             # Without a command: the analysis of what is open, every CVE of it.
             return handed(config, store, file, daemon.ANALYZE, (), None, args.verbose)
