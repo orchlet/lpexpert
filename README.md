@@ -9,6 +9,7 @@ Linux kernel的cve越来越多，对于下游Android内核安全补丁带来了�
 # 工作过程
 1. 从[Linux kernel CVE announcements](https://lore.kernel.org/linux-cve-announce/)中获取Linux内核发布的CVE，包括CVE编号、标题、description、引入版本、affected versions，patch链接
 2. 对于每一个CVE，使用agent判断：给定的若干ACK分支是否受当前CVE影响，这个判断要基于Android arm64的默认配置/GKI采用的配置
+3. 如果上一步判断影响关注的ACK分支，再用一个agent，判断是否具有实现本地权限提升（LPE）的潜力
 
 # 实现细节
 1. 使用[orchlet](/home/ray/agentflow-playground/orchlet)编排多个agent
