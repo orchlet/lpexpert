@@ -340,3 +340,9 @@
   is part of it: a daemon that had started every task under its own configuration would have
   run the work handed in through a second file of the same data directory under the first.
   Found the day before the first real use, when two such files were about to be used.
+- A commit hook exports `GIT_INDEX_FILE`, the index of the commit being made. A dependency
+  taken by git and installed by the hook (pre-commit builds the environment of pyright, and
+  pip clones the dependency) inherits it: the checkout of the clone wrote the dependency's
+  index over the index of the worktree, and the commit failed on objects that were not there.
+  Nothing else was touched: the index was rebuilt from the last commit. A dependency that is
+  not on PyPI is named by the archive of its commit.

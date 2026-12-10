@@ -4,6 +4,10 @@ Newest first.
 
 ## 2026-12-10
 
+- orchlet is taken from the archive of its repository on GitHub, at the commit this project
+  is tried against (`c0726ac`), in `pyproject.toml` and in the configuration of pre-commit;
+  the README links the repository. It was named by a path of one machine, so the project
+  installed nowhere else.
 - `.claude/`, where Claude Code keeps what is local to a machine, is ignored.
 - The old knowledge sorted by hand into the three layers. The 72 documents under
   `knowledge/devices/` are gone: 89 stand under `knowledge/kernel/<release>/`, 21 under the

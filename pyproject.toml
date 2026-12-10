@@ -9,8 +9,10 @@ description = "Agent-driven triage of upstream Linux kernel CVEs against Android
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    # orchlet is not published on PyPI; use the local checkout.
-    "orchlet @ file:///home/ray/agentflow-playground/orchlet",
+    # orchlet is not published on PyPI: it is taken from the archive of the commit this
+    # project is tried against, in its repository on GitHub. By the archive and not by git:
+    # a commit hook that installs it by git writes over the index of the worktree.
+    "orchlet @ https://github.com/orchlet/orchlet/archive/c0726ac460624b9f92a1953ec2881ea086020ba8.tar.gz",
     "pydantic>=2.10,<3",
     "rich>=13.9,<16",
 ]

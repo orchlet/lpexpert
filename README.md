@@ -12,7 +12,7 @@ Linux kernel的cve越来越多，对于下游Android内核安全补丁带来了�
 3. 如果上一步判断影响关注的ACK分支，再用一个agent，判断是否具有实现本地权限提升（LPE）的潜力
 
 # 实现细节
-1. 使用[orchlet](/home/ray/agentflow-playground/orchlet)编排多个agent
+1. 使用[orchlet](https://github.com/orchlet/orchlet)编排多个agent
 2. 使用rich做log
 3. 用配置文件记录可配置项
 4. 本地下载ACK，然后根据关注的分支，拉出来若干个git worktree，方便agent分析。每次工具启动要更新ACK git仓库和worktree
